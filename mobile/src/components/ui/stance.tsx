@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { AppColors, AppSpacing, AppTypography, StanceColors } from '@/constants/theme';
+import { AppColors, IsDark, AppSpacing, AppTypography, StanceColors } from '@/constants/theme';
 import type { Stance } from '@/types/core';
 import { CategoryChip } from './category-chip';
 
@@ -21,7 +21,8 @@ export function animalFor(anonymousNo?: number | null) {
   const n = anonymousNo && anonymousNo > 0 ? anonymousNo : 0;
   const base = ANIMALS[n % ANIMALS.length];
   const round = Math.floor((n - 1) / ANIMALS.length);
-  return { name: round > 0 ? `${base.name} ${round + 1}` : base.name, color: base.color };
+  // 어두운 화면에서는 밝은 파스텔 대신 한 톤 어두운 바탕을 쓴다.
+  return { name: round > 0 ? `${base.name} ${round + 1}` : base.name, color: IsDark ? AppColors.soft : base.color };
 }
 
 // '익명 3' 같은 표시 이름에서 번호를 꺼낸다. 번호가 없으면 이름 첫 글자를 쓴다.

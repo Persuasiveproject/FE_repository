@@ -13,3 +13,8 @@ export function useSideNav(): 'rail' | 'sidebar' | null {
   if (Platform.OS !== 'web' || layout === 'compact') return null;
   return layout === 'expanded' ? 'sidebar' : 'rail';
 }
+
+// 세로 태블릿(600~839). 휴대폰 화면을 늘리지 않고 두 열 배치를 쓴다(웹·앱 모두).
+export function useTablet() {
+  return useWindowClass() === 'medium';
+}

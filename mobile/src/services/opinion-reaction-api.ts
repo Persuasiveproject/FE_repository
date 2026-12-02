@@ -4,8 +4,8 @@ import { getAuthRevision } from './basic-auth.ts';
 import { getPublicPosts, getPublicThread } from './public-debate-api.ts';
 import type { OpinionReaction, OpinionReactionResult, ReactionCounts, ReactionTarget } from '../types/opinion-reaction';
 
-// 미병합 PR의 배포를 가정하지 않습니다. 배포 계약 확인 후 실행 환경에서 명시적으로 켭니다.
-export const opinionReactionsEnabled = () => process.env.EXPO_PUBLIC_OPINION_REACTIONS_ENABLED === 'true';
+// 서버 반응 API(PUT/DELETE /v1/posts/:id/reaction)가 dev에 배포돼 기본으로 켠다. 끌 때만 'false'를 준다.
+export const opinionReactionsEnabled = () => process.env.EXPO_PUBLIC_OPINION_REACTIONS_ENABLED !== 'false';
 function requireEnabled() {
   if (!opinionReactionsEnabled()) throw new ApiError(0, 'REACTIONS_NOT_ENABLED', '공감·비공감 기능은 서버 연결 준비 중입니다.');
 }

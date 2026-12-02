@@ -35,8 +35,8 @@ const time = '2026-11-18T01:00:00Z';
 const post = (postId = target.postId, parentId: string | null = null) => ({ postId, parentId, rootId: parentId, debateId: '41', anonymousNo: 2, stanceAtWrite: 'CON', status: 'VISIBLE', content: '근거', createdAt: time, updatedAt: time, upvoteCount: 27, downvoteCount: 4, persuasionCount: 0, replyCount: 0 });
 const page = (items = [post()], nextCursor: string | null = null, replies = false) => ({ data: { [replies ? 'replies' : 'posts']: items }, meta: { nextCursor } });
 
-test('배포 설정은 기본 OFF이며 비로그인 요청과 잘못된 ID/반응은 전송 전에 차단한다', async () => {
-  process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.test'; delete process.env.EXPO_PUBLIC_OPINION_REACTIONS_ENABLED;
+test('배포 설정은 기본 ON이고 false일 때만 끄며, 비로그인 요청과 잘못된 ID/반응은 전송 전에 차단한다', async () => {
+  process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.test'; process.env.EXPO_PUBLIC_OPINION_REACTIONS_ENABLED = 'false';
   globalThis.fetch = async () => { throw new Error('네트워크 호출 금지'); };
   await assert.rejects(putOpinionReaction('1', 'UP'), { code: 'REACTIONS_NOT_ENABLED' });
   process.env.EXPO_PUBLIC_OPINION_REACTIONS_ENABLED = 'true';

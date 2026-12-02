@@ -29,9 +29,9 @@ function openDiscussion(item: Discussion) {
 }
 
 // 패널 안의 짧은 토론 행. 순위는 서버가 준 순서 그대로 매긴다.
-export function CompactDebateRow({ discussion, rank, extra }: { discussion: Discussion; rank?: number; extra?: string }) {
+export function CompactDebateRow({ discussion, rank, extra, first = false }: { discussion: Discussion; rank?: number; extra?: string; first?: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={discussion.title} onPress={() => openDiscussion(discussion)}
-    style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+    style={({ pressed }) => [styles.row, first && styles.rowFirst, pressed && styles.pressed]}>
     {rank !== undefined && <Text style={styles.rank}>{rank}</Text>}
     <View style={styles.rowBody}>
       <Text numberOfLines={2} style={styles.rowTitle}>{discussion.title}</Text>
@@ -130,6 +130,7 @@ const styles = StyleSheet.create({
   panelTitle: { ...AppTypography.heading, fontSize: 16, lineHeight: 22, color: AppColors.text },
   action: { ...AppTypography.caption, color: AppColors.textSecondary, fontWeight: '600' },
   row: { flexDirection: 'row', gap: AppSpacing.md, paddingVertical: AppSpacing.md, borderTopWidth: 1, borderTopColor: AppColors.border },
+  rowFirst: { borderTopWidth: 0 },
   rank: { ...AppTypography.heading, width: 18, color: AppColors.open },
   rowBody: { flex: 1, gap: 6 },
   rowTitle: { ...AppTypography.label, color: AppColors.text },

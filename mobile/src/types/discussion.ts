@@ -9,6 +9,9 @@ export type Discussion = {
   kind?: '끝장토론' | '간단토론';
   status?: 'OPEN' | 'CLOSED';
   endsAt?: string | null;
+  startedAt?: string | null;
+  todayJoins?: number;
+  topQuotes?: { stance: 'PRO' | 'CON'; content: string }[];
 };
 
 export type HomeFeed = {

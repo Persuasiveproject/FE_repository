@@ -18,7 +18,7 @@ function ago(iso: string | null) {
   return hours < 24 ? `${hours}시간 전` : `${Math.round(hours / 24)}일 전`;
 }
 
-function useIssues(debateId: string) {
+export function useIssues(debateId: string) {
   const [map, setMap] = useState<IssueMap | null | 'error'>(() => gateway.getIssues ? null : { createdAt: null, issues: [] });
   useEffect(() => {
     let alive = true;
@@ -43,6 +43,25 @@ export function IssueMapCard({ debateId, myStance }: Props) {
   return <View style={styles.card}>
     <Header createdAt={map.createdAt} />
     <IssueList debateId={debateId} issues={map.issues} myStance={myStance} />
+  </View>;
+}
+
+// PC 본문 제목 아래: 쟁점을 칩으로 늘어놓고, 누르면 그 자리에서 양쪽 문장을 펼친다.
+export function IssueChips({ debateId, myStance }: Props) {
+  const map = useIssues(debateId);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!map || map === 'error' || map.issues.length === 0) return null;
+  const current = map.issues.find((issue) => issue.title === open);
+  return <View style={styles.chipsWrap}>
+    <View style={styles.chips}>
+      <Text style={styles.chipsLabel}>지금 갈리는 쟁점</Text>
+      {map.issues.map((issue) => { const on = issue.title === open;
+        return <Pressable key={issue.title} accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : issue.title)}
+          style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}>
+          <Text style={[styles.chipText, on && styles.chipTextOn]}>{issue.title}</Text>
+        </Pressable>; })}
+    </View>
+    {current && <IssueList debateId={debateId} issues={[current]} myStance={myStance} />}
   </View>;
 }
 
@@ -104,6 +123,13 @@ function IssueList({ debateId, issues, myStance }: { debateId: string; issues: I
 }
 
 const styles = StyleSheet.create({
+  chipsWrap: { gap: AppSpacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  chipsLabel: { ...AppTypography.caption, fontWeight: '700', color: AppColors.textSecondary, marginRight: 4 },
+  chip: { paddingHorizontal: 12, minHeight: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: AppColors.soft },
+  chipOn: { backgroundColor: AppColors.primary },
+  chipText: { ...AppTypography.caption, fontWeight: '600', color: AppColors.text },
+  chipTextOn: { color: AppColors.onPrimary },
   card: { gap: AppSpacing.md, padding: 18, borderRadius: 20, borderWidth: 1, borderColor: AppColors.border, backgroundColor: AppColors.surface },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { ...AppTypography.heading, fontSize: 16, lineHeight: 22, color: AppColors.text, flex: 1 },

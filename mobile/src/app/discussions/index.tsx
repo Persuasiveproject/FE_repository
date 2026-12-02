@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
   frame: { flex: 1, backgroundColor: AppColors.background, width: '100%', maxWidth: AppLayout.maxWidth, alignSelf: 'center', gap: AppSpacing.xs },
   content: { padding: AppSpacing.xl, gap: AppSpacing.lg },
   main: { flex: 1, minWidth: 0, gap: AppSpacing.lg },
-  screenWide: { backgroundColor: AppColors.soft },
+  screenWide: { backgroundColor: AppColors.canvas },
   frameWide: { maxWidth: WideLayout.maxWidth + 64, backgroundColor: 'transparent', paddingHorizontal: 32 },
   contentWide: { flexDirection: 'row', alignItems: 'flex-start', gap: WideLayout.gap, paddingHorizontal: 0, paddingTop: 0, paddingBottom: 40 },
   mainWide: { ...PanelSurface, gap: AppSpacing.lg },

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { categoryColor } from '@/components/ui/category-chip';
 import { AppColors, AppTypography } from '@/constants/theme';
 import { discussionCategories } from './filter-discussions';
@@ -37,4 +37,32 @@ const styles = StyleSheet.create({
   selectedLabel: { fontWeight: '700', color: AppColors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 2 },
+});
+
+// 휴대폰 탐색: 세로 목록 대신 가로로 넘기는 칩 띠(벨트). 목록이 화면 폭 전체를 쓰게 한다.
+type BeltOption = { value: string; label: string; color?: { bg: string; fg: string } | null };
+export function ChipBelt({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: BeltOption[]; label: string }) {
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={beltStyles.belt} contentContainerStyle={beltStyles.track}>
+    {options.map((option) => {
+      const selected = option.value === value;
+      const color = option.color;
+      return <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => onChange(option.value)}
+        style={({ pressed }) => [beltStyles.chip, color ? { backgroundColor: selected ? color.fg : color.bg } : selected ? beltStyles.on : beltStyles.off, pressed && !selected && beltStyles.pressed]}>
+        <Text style={[beltStyles.text, color ? { color: selected ? AppColors.onPrimary : color.fg } : selected ? beltStyles.textOn : beltStyles.textOff]}>{option.label}</Text>
+      </Pressable>;
+    })}
+  </ScrollView>;
+}
+
+const beltStyles = StyleSheet.create({
+  // 가로 ScrollView가 세로 공간을 다 차지하지 않게 높이를 내용에 맞춘다.
+  belt: { flexGrow: 0, flexShrink: 0 },
+  track: { gap: 8, alignItems: 'center', paddingRight: 8 },
+  chip: { minHeight: 38, paddingHorizontal: 14, borderRadius: 999, justifyContent: 'center' },
+  on: { backgroundColor: AppColors.primary },
+  off: { backgroundColor: AppColors.soft },
+  pressed: { opacity: 0.7 },
+  text: { ...AppTypography.caption, fontSize: 14, fontWeight: '700' },
+  textOn: { color: AppColors.onPrimary },
+  textOff: { color: AppColors.textSecondary },
 });

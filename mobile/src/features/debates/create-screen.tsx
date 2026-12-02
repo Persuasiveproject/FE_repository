@@ -1,6 +1,13 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
+import { ChipGrid } from '@/components/ui/chip-grid';
+import { Dialog } from '@/components/ui/dialog';
+import { haptic } from '@/components/ui/haptics';
+import { PressScale } from '@/components/ui/press-scale';
+import { Sheet } from '@/components/ui/sheet';
+import { DiscussionCard } from '@/components/discussion-card';
 import { Page } from '@/components/page';
 import { RequireSession } from '@/components/require-session';
 import { ResourceContent } from '@/components/resource-content';
@@ -8,22 +15,30 @@ import { AppButton } from '@/components/ui/app-button';
 import { ErrorNotice, Notice } from '@/components/ui/content-blocks';
 import { FormField } from '@/components/ui/form-field';
 import { Icon } from '@/components/ui/icon';
-import { StatusSign } from '@/components/ui/stance';
-import { AppColors, AppRadius, AppSpacing, AppTypography } from '@/constants/theme';
-import { CREATE_CATEGORIES, LIMITS, validateDebate } from '@/features/core/rules';
+import { AppColors, AppControl, AppSpacing, AppTypography } from '@/constants/theme';
+import { CONTENT_LIMITS, CREATE_CATEGORIES, LIMITS, validateDebate } from '@/features/core/rules';
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { useMutation } from '@/hooks/use-mutation';
-import { useWide } from '@/hooks/use-wide';
 import { withAuthRevision } from '@/services/basic-auth';
 import { dataSource, gateway } from '@/services/gateway';
 import { getPublicCategories } from '@/services/public-api';
 import type { CreateDebateInput, SavedDraft } from '@/types/core';
+import { SimilarDebates } from './similar-debates';
 
-// 토론 만들기: 1 주제와 방식 → 2 질문과 설명 → 3 미리보기와 게시.
-// 버튼은 아래 고정 영역에 두어, 긴 내용을 쓰는 중에도 '다음'이 항상 보이게 한다.
-const STEPS = ['주제와 방식', '질문과 설명', '미리보기와 게시'] as const;
-const DURATIONS = [5, 10, 15] as const;
+// 토론 만들기: 먼저 종류(간단·끝장)를 고르고, 종류마다 다른 순서로 쓴다.
+// 간단토론: 종류 → 주제·질문·짧은 설명·시간(한 화면) → 미리보기
+// 끝장토론: 종류 → 주제·질문 → 설명(넓은 칸) → 미리보기
+type Stage = 'kind' | 'topic' | 'write' | 'preview';
+const FLOW: Record<CreateDebateInput['kind'], Stage[]> = { QUICK: ['kind', 'topic', 'preview'], ENDLESS: ['kind', 'topic', 'write', 'preview'] };
+// 종류 고르기 카드에 쓰는 내용. 숫자는 CONTENT_LIMITS·FLOW와 같다.
+const KIND_INFO = {
+  QUICK: { lead: '가볍게 묻고 바로 결론을 보는 한 판', example: '오늘 점심은 학식이 나을까',
+    facts: [['진행', '5~15분 중 고르기'], ['설명', '250자까지, 꼭 적기'], ['단계', '종류 → 주제와 질문 → 미리보기']] },
+  ENDLESS: { lead: '근거를 모으며 며칠 동안 이어 가는 토론', example: '시험 대신 팀 과제로 평가할까',
+    facts: [['진행', '3일'], ['설명', '1,000자까지'], ['단계', '종류 → 주제와 질문 → 설명 → 미리보기']] },
+} as const;
+const STAGE_NAME: Record<Stage, string> = { kind: '종류', topic: '주제와 질문', write: '설명', preview: '미리보기' };
 
 export default function CreateScreen() {
   const { revision, profile, ready } = useSession();
@@ -49,218 +64,261 @@ function ServerCreateForm({ draftId, initialCategory }: { draftId?: string; init
 }
 
 function CreateForm({ categories = [...CREATE_CATEGORIES], initialDraft, initialCategory }: { categories?: string[]; initialDraft?: SavedDraft; initialCategory?: string }) {
-  const [step, setStep] = useState(1);
   const [input, setInput] = useState<CreateDebateInput>(initialDraft?.input ?? {
     // 탐색에서 '이 주제로 토론 열기'로 들어오면 그 카테고리를 미리 고른다(목록에 있는 이름만).
-    category: initialCategory && categories.includes(initialCategory) ? initialCategory : '', kind: 'QUICK', durationMinutes: 15, title: '', content: '' });
+    category: initialCategory && categories.includes(initialCategory) ? initialCategory : '', kind: 'QUICK', durationMinutes: 10, title: '', content: '' });
+  // 초안을 이어 쓰면 종류는 이미 정해져 있어 다음 단계부터 연다.
+  const [stage, setStage] = useState<Stage>(initialDraft ? 'topic' : 'kind');
   const [draftId, setDraftId] = useState(initialDraft?.id);
   const [savedSignature, setSavedSignature] = useState(initialDraft ? JSON.stringify(initialDraft.input) : '');
   const [requestId] = useState(() => `create-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const [draftMenu, setDraftMenu] = useState(false);
   const { profile, refresh } = useSession();
   const mutation = useMutation();
-  const wide = useWide();
   function patch<K extends keyof CreateDebateInput>(key: K, value: CreateDebateInput[K]) { if (!mutation.pending) setInput((current) => ({ ...current, [key]: value })); }
 
-  const firstValid = !!input.category && (input.kind === 'ENDLESS' || (input.durationMinutes >= 5 && input.durationMinutes <= 15));
+  const flow = FLOW[input.kind];
+  const index = flow.indexOf(stage);
+  const go = (next: Stage) => { setStage(next); };
+  const limit = CONTENT_LIMITS[input.kind];
   const error = validateDebate(input, categories);
   const coins = profile?.coins;
   const short = dataSource === 'mock' && (coins ?? 0) < LIMITS.cost;
-  const saved = !!draftId && savedSignature === JSON.stringify(input);
+  const signature = JSON.stringify(input);
+  const saved = !!draftId && savedSignature === signature;
   const duration = input.kind === 'QUICK' ? `${input.durationMinutes}분` : '3일';
+  const kindName = input.kind === 'QUICK' ? '간단토론' : '끝장토론';
+
+  // 쓴 내용이 있는데 저장하지 않은 채 화면을 벗어나면(뒤로·홈·초안 목록) 먼저 묻는다.
+  const dirty = (!!input.title.trim() || !!input.content.trim()) && savedSignature !== signature;
+  const [leaving, setLeaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const pendingLeave = useRef<null | (() => void)>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
+  usePreventRemove(dirty && !leaving && dataSource === 'api', ({ repeat }) => { pendingLeave.current = repeat; setConfirming(true); });
+  // 가로막았던 이동은 막기를 푼 다음 렌더에서 이어 간다.
+  useEffect(() => { if (leaving && pendingLeave.current) { const run = pendingLeave.current; pendingLeave.current = null; run(); } }, [leaving]);
+  const leave = (run: () => void) => { if (dirty && dataSource === 'api') { pendingLeave.current = run; setConfirming(true); } else run(); };
+  const confirmLeave = () => { setConfirming(false); setLeaving(true); };
 
   function publish() {
     void mutation.run(async () => {
       const debate = dataSource === 'api' && draftId ? await gateway.publishDraft!(draftId, input) : await gateway.createDebate(input, requestId);
       await refresh();
       return debate;
-    }, (debate) => router.replace({ pathname: '/discussions/[id]', params: { id: debate.id } }));
+    }, (debate) => {
+      haptic.success();
+      setLeaving(true);
+      // 만든 사람도 참여자로 들어가야 '참여 중' 목록에 보이고 바로 의견을 쓸 수 있다. 상세를 거쳐 입장 선택으로 보낸다.
+      setTimeout(() => {
+        router.replace({ pathname: '/discussions/[id]', params: { id: debate.id } });
+        if (!debate.membership) router.navigate({ pathname: '/discussions/[id]/join', params: { id: debate.id } });
+      }, 0);
+    });
   }
-  function saveDraft() {
+  function saveDraft(after?: () => void) {
     const snapshot = { ...input };
-    void mutation.run(() => gateway.saveDraft!(snapshot, requestId, draftId), (draft) => { setDraftId(draft.id); setSavedSignature(JSON.stringify(snapshot)); });
+    void mutation.run(() => gateway.saveDraft!(snapshot, requestId, draftId), (draft) => { haptic.success(); setDraftId(draft.id); setSavedSignature(JSON.stringify(snapshot)); after?.(); });
   }
+  const openDrafts = () => leave(() => router.navigate('/discussions/drafts'));
 
-  const next = step === 1 ? { label: '다음', disabled: !firstValid, onPress: () => setStep(2) }
-    : step === 2 ? { label: '미리보기', disabled: !!error, onPress: () => setStep(3) }
-    : { label: `${LIMITS.cost}코인으로 토론 열기`, disabled: !!error || short, onPress: publish };
-  const footer = <View style={styles.footer}>
-    {step > 1 && <View style={styles.footerBack}><AppButton label="이전" disabled={mutation.pending} onPress={() => setStep(step - 1)} /></View>}
-    <View style={styles.footerNext}><AppButton label={next.label} variant="primary" disabled={next.disabled || mutation.pending}
-      loading={step === 3 && mutation.pending} onPress={next.onPress} /></View>
-  </View>;
-
-  return <Page title="토론 만들기" demo={false} footer={wide ? undefined : footer}>
-    <Progress step={step} />
-
-    {step === 1 && <>
-      <Section title="어떤 주제인가요?">
-        <View style={styles.grid}>
-          {categories.map((value) => <Choice key={value} label={value} selected={input.category === value}
-            disabled={mutation.pending} onPress={() => patch('category', value)} compact={!wide} />)}
-        </View>
-      </Section>
-      <Section title="어떻게 진행할까요?">
-        <View style={styles.kinds}>
-          <KindCard title="간단토론" body="5~15분" selected={input.kind === 'QUICK'} onPress={() => patch('kind', 'QUICK')} />
-          <KindCard title="끝장토론" body="3일" selected={input.kind === 'ENDLESS'} onPress={() => patch('kind', 'ENDLESS')} />
-        </View>
-        {input.kind === 'QUICK' && <View style={styles.duration}>
-          <Text style={styles.label}>진행 시간</Text>
-          <View style={styles.durationRow}>
-            {DURATIONS.map((minutes) => <Choice key={minutes} label={`${minutes}분`} selected={input.durationMinutes === minutes}
-              disabled={mutation.pending} onPress={() => patch('durationMinutes', minutes)} pill />)}
-          </View>
-          <View style={styles.fineRow}>
-            <Text style={styles.hint}>1분 단위로 맞추기</Text>
-            <Stepper value={input.durationMinutes} onChange={(value) => patch('durationMinutes', value)} disabled={mutation.pending} />
-          </View>
-        </View>}
-      </Section>
-    </>}
-
-    {step === 2 && <>
-      <Section title="무엇을 물어볼까요?">
-        <FormField label="질문" value={input.title} onChangeText={(value) => patch('title', value)} maxLength={LIMITS.title} counter
-          placeholder="예: 기말고사 대신 팀 프로젝트로 평가해야 할까" />
-        <FormField label="설명" value={input.content} onChangeText={(value) => patch('content', value)} maxLength={LIMITS.content} counter multiline
-          placeholder="왜 이 질문을 꺼냈는지, 어떤 점에서 생각이 갈리는지 적어 주세요." />
-      </Section>
-    </>}
-
-    {step === 3 && <>
-      <Section title="이렇게 보여요">
-        <View style={styles.preview}>
-          <StatusSign category={input.category} extra={[input.kind === 'QUICK' ? '간단토론' : '끝장토론']} />
-          <Text style={styles.previewTitle}>{input.title.trim()}</Text>
-          <Text style={styles.previewBody} numberOfLines={6}>{input.content.trim()}</Text>
-          <Text style={styles.previewMeta}>{duration} 동안 열려요</Text>
-        </View>
-      </Section>
-      <Section title="코인">
-        <View style={styles.costRow}><Text style={styles.costLabel}>필요한 코인</Text><Text style={styles.costValue}>{LIMITS.cost}개</Text></View>
-        {coins != null && <>
-          <View style={styles.costRow}><Text style={styles.costLabel}>지금 가진 코인</Text><Text style={styles.costValue}>{coins}개</Text></View>
-          <View style={styles.costRow}><Text style={styles.costLabel}>게시 후</Text><Text style={[styles.costValue, styles.costStrong]}>{Math.max(0, coins - LIMITS.cost)}개</Text></View>
-        </>}
-        {short && <Text accessibilityRole="alert" style={styles.warn}>코인이 부족해요.</Text>}
-      </Section>
-    </>}
-
+  const topicReady = !!input.category && !!input.title.trim() && (input.kind === 'ENDLESS' || (!!input.content.trim() && input.content.length <= limit));
+  const next = stage === 'topic' ? {
+      label: !input.category ? '주제를 골라 주세요' : !input.title.trim() ? '질문을 적어 주세요'
+        : input.kind === 'QUICK' && !input.content.trim() ? '설명을 적어 주세요' : input.kind === 'QUICK' && input.content.length > limit ? `설명을 ${limit}자 안으로` : '다음',
+      disabled: !topicReady, onPress: () => go(flow[index + 1]) }
+    : stage === 'write' ? { label: !input.content.trim() ? '설명을 적어 주세요' : input.content.length > limit ? `설명을 ${limit.toLocaleString()}자 안으로` : '미리보기', disabled: !!error, onPress: () => go('preview') }
+    : { label: `${LIMITS.cost}코인으로 열기`, disabled: !!error || short, onPress: publish };
+  // 아래 버튼 줄은 모든 단계에서 같은 자리(화면 맨 아래)·같은 크기다. 종류 고르기 단계에는 카드를 누르면 바로 넘어가 버튼이 없다.
+  const footer = stage === 'kind' ? undefined : <>
+    {stage === 'preview' && coins != null && <Text style={styles.coinLine}>코인 {coins} → {Math.max(0, coins - LIMITS.cost)}</Text>}
+    {short && <Text accessibilityRole="alert" style={styles.warn}>코인이 부족해요.</Text>}
     <ErrorNotice message={mutation.error} />
-    {wide && footer}
+    <View style={styles.footer}>
+      <AppButton flex label="이전" disabled={mutation.pending} onPress={() => go(flow[index - 1])} />
+      <AppButton flex label={next.label} variant="primary" disabled={next.disabled || mutation.pending} loading={stage === 'preview' && mutation.pending} onPress={next.onPress} />
+    </View>
+  </>;
+  const headerRight = dataSource === 'api' ? <Pressable accessibilityRole="button" accessibilityLabel="초안" hitSlop={8} onPress={() => setDraftMenu(true)} style={styles.headerIcon}>
+    <Icon name="bookmark" size={22} color={AppColors.text} filled={saved} />
+  </Pressable> : undefined;
 
-    {dataSource === 'api' && <View style={styles.drafts}>
-      <Pressable accessibilityRole="button" disabled={!!error || mutation.pending} onPress={saveDraft} hitSlop={8}>
-        <Text style={[styles.draftLink, (!!error || mutation.pending) && styles.draftDisabled]}>{draftId ? '초안 변경 저장' : '초안으로 저장'}</Text>
-      </Pressable>
-      {draftId && <Text style={styles.draftState}>{saved ? '저장됨' : '저장하지 않은 변경 있음'}</Text>}
-      <Pressable accessibilityRole="link" disabled={mutation.pending} onPress={() => router.navigate('/discussions/drafts')} hitSlop={8}>
-        <Text style={styles.draftLink}>저장한 초안 보기</Text>
-      </Pressable>
+  return <Page title="토론 만들기" demo={false} footer={footer} headerRight={headerRight}>
+    <Progress flow={flow} stage={stage} />
+
+    {stage === 'kind' && <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>어떤 토론을 열까요?</Text>
+      <View style={styles.kinds}>
+        {(['QUICK', 'ENDLESS'] as const).map((kind) => { const on = input.kind === kind && !!initialDraft;
+          return <PressScale key={kind} accessibilityRole="button" accessibilityLabel={kind === 'QUICK' ? '간단토론' : '끝장토론'}
+            onPress={() => { haptic.select(); patch('kind', kind); go('topic'); }} style={[styles.kind, on && styles.kindOn]}>
+            <View style={styles.kindHead}>
+              <Text style={styles.kindName}>{kind === 'QUICK' ? '간단토론' : '끝장토론'}</Text>
+              <Text style={styles.kindBig}>{kind === 'QUICK' ? '5~15분' : '3일'}</Text>
+            </View>
+            <Text style={styles.kindLead}>{KIND_INFO[kind].lead}</Text>
+            <View style={styles.kindFacts}>
+              {KIND_INFO[kind].facts.map(([label, value]) => <View key={label} style={styles.kindFactRow}>
+                <Text style={styles.kindFactLabel}>{label}</Text><Text style={styles.kindFactValue}>{value}</Text>
+              </View>)}
+            </View>
+            <Text numberOfLines={1} style={styles.kindExample}>예: {KIND_INFO[kind].example}</Text>
+          </PressScale>; })}
+      </View>
     </View>}
+
+    {stage !== 'kind' && <Summary text={stage === 'topic' ? `${kindName} · ${input.kind === 'QUICK' ? '5~15분' : '3일'}` : `${input.category} · ${kindName} · ${duration}`}
+      onChange={() => go(stage === 'topic' ? 'kind' : 'topic')} />}
+
+    {stage === 'topic' && <>
+      <Field title="주제">
+        <ChipGrid items={categories} selected={input.category ? [input.category] : []} onToggle={(value) => { haptic.select(); patch('category', value); }} />
+      </Field>
+      <FormField label="질문" value={input.title} onChangeText={(value) => patch('title', value)} maxLength={LIMITS.title} counter
+        placeholder="예: 시험 대신 팀 과제로 평가할까" />
+      <SimilarDebates title={input.title} />
+      {input.kind === 'QUICK' && <>
+        <FormField label="설명" value={input.content} onChangeText={(value) => patch('content', value)} maxLength={limit} counter multiline
+          placeholder="어떤 상황인지 한두 문장으로 적어 주세요." style={{ minHeight: 96 }} />
+        <Field title="시간">
+          <View style={styles.timeCard}>
+            <View style={styles.timeHead}>
+              <Text style={styles.timeEnd}>{endTime(now, input.durationMinutes)}에 문 닫아요</Text>
+              <Text style={styles.timeValue}>{input.durationMinutes}분</Text>
+            </View>
+            <DurationSlider value={input.durationMinutes} color={AppColors.primary} disabled={mutation.pending} onChange={(value) => { if (value !== input.durationMinutes) haptic.select(); patch('durationMinutes', value); }} />
+          </View>
+        </Field>
+      </>}
+    </>}
+
+    {stage === 'write' && <FormField label="설명" value={input.content} onChangeText={(value) => patch('content', value)} maxLength={limit} counter multiline autoFocus
+      placeholder="왜 이 질문을 꺼냈는지, 어떤 점에서 생각이 갈리는지 적어 주세요." style={{ minHeight: 320 }} />}
+
+    {stage === 'preview' && <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>이렇게 보여요</Text>
+      <View style={styles.preview}>
+        <DiscussionCard discussion={{ id: 'preview', category: input.category, title: input.title.trim(), description: input.content.trim(), participants: 0, opinionCount: 0,
+          kind: kindName, status: 'OPEN', endsAt: new Date(now + (input.kind === 'QUICK' ? input.durationMinutes * 60000 : 3 * 86400000)).toISOString() }} onPress={() => undefined} />
+      </View>
+    </View>}
+
+    <Sheet visible={draftMenu} title="초안" onClose={() => setDraftMenu(false)}>
+      <AppButton label={saved ? '초안 저장됨' : draftId ? '초안 변경 저장' : '초안으로 저장'} variant="primary" disabled={!input.title.trim() || saved} loading={mutation.pending}
+        onPress={() => saveDraft(() => setDraftMenu(false))} />
+      <AppButton label="저장한 초안 보기" disabled={mutation.pending} onPress={() => { setDraftMenu(false); openDrafts(); }} />
+    </Sheet>
+    <Dialog visible={confirming} title="쓰던 내용을 초안으로 저장할까요?" onClose={() => { pendingLeave.current = null; setConfirming(false); }}>
+      <Text style={styles.dialogBody}>저장하지 않으면 쓰던 질문과 설명이 사라져요.</Text>
+      {!!input.title.trim() && <AppButton label="저장하고 나가기" variant="primary" loading={mutation.pending} onPress={() => saveDraft(confirmLeave)} />}
+      <AppButton label="저장하지 않고 나가기" disabled={mutation.pending} onPress={confirmLeave} />
+      <AppButton label="계속 쓰기" disabled={mutation.pending} onPress={() => { pendingLeave.current = null; setConfirming(false); }} />
+    </Dialog>
   </Page>;
 }
 
-// 단계 표시: 숫자 대신 세 칸 막대와 단계 이름.
-function Progress({ step }: { step: number }) {
-  return <View accessibilityLabel={`${STEPS.length}단계 중 ${step}단계, ${STEPS[step - 1]}`} style={styles.progress}>
-    <View style={styles.bars}>{STEPS.map((name, index) => <View key={name} style={[styles.bar, index < step && styles.barOn]} />)}</View>
-    <Text style={styles.stepName}>{STEPS[step - 1]}</Text>
+// 고른 내용 한 줄 + '바꾸기'. 다른 칸과 같은 연회색 칸.
+function Summary({ text, onChange }: { text: string; onChange: () => void }) {
+  return <View style={styles.summary}>
+    <Text numberOfLines={1} style={styles.summaryText}>{text}</Text>
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={onChange}><Text style={styles.summaryLink}>바꾸기</Text></Pressable>
   </View>;
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return <View style={styles.section}>
-    <View style={styles.sectionHead}>
-      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
-      {hint && <Text style={styles.hint}>{hint}</Text>}
-    </View>
-    {children}
+function Field({ title, children }: { title: string; children: ReactNode }) {
+  return <View style={styles.field}><Text style={styles.fieldTitle}>{title}</Text>{children}</View>;
+}
+
+function endTime(now: number, minutes: number) {
+  return new Date(now + minutes * 60000).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+}
+
+// 5~15분을 끌거나 눌러서 고른다. 칸마다 눈금이 있고 고른 곳까지 색이 찬다.
+const MIN_MINUTES = 5; const MAX_MINUTES = 15;
+function DurationSlider({ value, color, onChange, disabled }: { value: number; color: string; onChange: (value: number) => void; disabled?: boolean }) {
+  const [width, setWidth] = useState(0);
+  const pick = (x: number) => {
+    if (!width || disabled) return;
+    const ratio = Math.min(1, Math.max(0, x / width));
+    onChange(Math.round(MIN_MINUTES + ratio * (MAX_MINUTES - MIN_MINUTES)));
+  };
+  const ratio = (value - MIN_MINUTES) / (MAX_MINUTES - MIN_MINUTES);
+  return <View accessible accessibilityRole="adjustable" accessibilityLabel="진행 시간" accessibilityValue={{ min: MIN_MINUTES, max: MAX_MINUTES, now: value, text: `${value}분` }}
+    accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+    onAccessibilityAction={(event) => onChange(Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, value + (event.nativeEvent.actionName === 'increment' ? 1 : -1))))}
+    onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
+    onResponderGrant={(event) => pick(event.nativeEvent.locationX)} onResponderMove={(event) => pick(event.nativeEvent.locationX)}
+    style={styles.slider}>
+    <View pointerEvents="none" style={styles.track}><View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: color }]} /></View>
+    <View pointerEvents="none" style={[styles.thumb, { left: Math.max(0, ratio * width - 14), borderColor: color }]} />
+    <View pointerEvents="none" style={styles.ticks}>{[5, 10, 15].map((minutes) => <Text key={minutes} style={[styles.tick, value === minutes && { color, fontWeight: '700' }]}>{minutes}분</Text>)}</View>
   </View>;
 }
 
-function Choice({ label, selected, onPress, disabled, compact, pill }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean; compact?: boolean; pill?: boolean }) {
-  return <Pressable accessibilityRole="radio" accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [pill ? styles.pill : styles.tile, compact && styles.tileCompact, selected && styles.choiceOn, pressed && !selected && styles.pressed]}>
-    <Text numberOfLines={2} style={[styles.choiceText, selected && styles.choiceTextOn]}>{label}</Text>
-    {selected && !pill && <Icon name="check" size={18} color={AppColors.text} strokeWidth={2.4} />}
-  </Pressable>;
-}
-
-function KindCard({ title, body, selected, onPress }: { title: string; body: string; selected: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress}
-    style={({ pressed }) => [styles.kind, selected && styles.choiceOn, pressed && !selected && styles.pressed]}>
-    <View style={[styles.radio, selected && styles.radioOn]}>{selected && <View style={styles.radioDot} />}</View>
-    <View style={styles.kindText}>
-      <Text style={styles.kindTitle}>{title}</Text>
-      <Text style={styles.kindBody}>{body}</Text>
-    </View>
-  </Pressable>;
-}
-
-// 5·10·15분 외의 시간은 1분 단위로 맞춘다.
-function Stepper({ value, onChange, disabled }: { value: number; onChange: (value: number) => void; disabled?: boolean }) {
-  return <View style={styles.stepper}>
-    <Pressable accessibilityRole="button" accessibilityLabel="1분 줄이기" disabled={disabled || value <= 5} onPress={() => onChange(value - 1)} hitSlop={6}
-      style={[styles.stepButton, (disabled || value <= 5) && styles.stepDisabled]}><Text style={styles.stepSign}>−</Text></Pressable>
-    <Text style={styles.stepValue}>{value}분</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel="1분 늘리기" disabled={disabled || value >= 15} onPress={() => onChange(value + 1)} hitSlop={6}
-      style={[styles.stepButton, (disabled || value >= 15) && styles.stepDisabled]}><Text style={styles.stepSign}>+</Text></Pressable>
+// 단계 표시: 종류마다 칸 수가 다르다. 칸이 차오르며 넘어간다.
+function Progress({ flow, stage }: { flow: Stage[]; stage: Stage }) {
+  const at = flow.indexOf(stage);
+  return <View accessibilityLabel={`${flow.length}단계 중 ${at + 1}단계, ${STAGE_NAME[stage]}`} style={styles.progress}>
+    <View style={styles.bars}>{flow.map((name, index) => <ProgressBar key={name} on={index <= at} />)}</View>
+    <Text style={styles.stepName}>{STAGE_NAME[stage]}</Text>
   </View>;
+}
+function ProgressBar({ on }: { on: boolean }) {
+  const reduce = useReducedMotion();
+  const fill = useAnimatedStyle(() => ({ width: reduce ? (on ? '100%' : '0%') : withTiming(on ? '100%' : '0%', { duration: 180 }) }), [on, reduce]);
+  return <View style={styles.bar}><Animated.View style={[styles.barFill, fill]} /></View>;
 }
 
 const styles = StyleSheet.create({
   progress: { gap: AppSpacing.sm },
   bars: { flexDirection: 'row', gap: 6 },
-  bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: AppColors.border },
-  barOn: { backgroundColor: AppColors.text },
+  bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: AppColors.border, overflow: 'hidden' },
+  barFill: { height: 4, borderRadius: 2, backgroundColor: AppColors.text },
+  headerIcon: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  kinds: { gap: AppSpacing.md },
+  kind: { padding: AppSpacing.xl, borderRadius: 18, backgroundColor: AppColors.soft, gap: AppSpacing.md },
+  kindHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  kindLead: { ...AppTypography.body, color: AppColors.text },
+  kindFactRow: { flexDirection: 'row', gap: AppSpacing.md, paddingVertical: 2 },
+  kindFactLabel: { ...AppTypography.caption, width: 36, color: AppColors.textFaint },
+  kindFactValue: { ...AppTypography.caption, flex: 1, color: AppColors.textSecondary },
+  kindExample: { ...AppTypography.caption, color: AppColors.textSecondary, paddingTop: AppSpacing.sm, borderTopWidth: 1, borderTopColor: AppColors.border },
+  kindOn: { borderWidth: 2, borderColor: AppColors.text },
+  kindName: { ...AppTypography.heading, color: AppColors.text },
+  kindBig: { fontSize: 26, lineHeight: 32, fontWeight: '900', color: AppColors.text, letterSpacing: -0.6 },
+  kindFacts: { gap: 2 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.sm, minHeight: AppControl.height, paddingHorizontal: AppSpacing.lg, borderRadius: AppControl.radius, backgroundColor: AppColors.soft },
+  summaryText: { ...AppTypography.label, fontSize: 14, color: AppColors.text, flex: 1 },
+  summaryLink: { ...AppTypography.label, fontSize: 14, fontWeight: '800', color: AppColors.text, textDecorationLine: 'underline' },
+  field: { gap: AppSpacing.sm },
+  fieldTitle: { ...AppTypography.label, fontSize: 14, fontWeight: '700', color: AppColors.text },
+  timeCard: { gap: 4, paddingHorizontal: AppSpacing.lg, paddingTop: AppSpacing.md, paddingBottom: AppSpacing.sm, borderRadius: AppControl.radius, backgroundColor: AppColors.soft },
+  timeHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  timeEnd: { ...AppTypography.caption, color: AppColors.textSecondary },
+  timeValue: { fontSize: 26, lineHeight: 32, fontWeight: '900', color: AppColors.text, fontVariant: ['tabular-nums'] },
+  preview: { paddingHorizontal: AppSpacing.lg, borderRadius: 18, borderWidth: 1, borderColor: AppColors.border, backgroundColor: AppColors.surface },
   stepName: { ...AppTypography.caption, color: AppColors.textSecondary, fontWeight: '600' },
   section: { gap: AppSpacing.md },
-  sectionHead: { gap: 4 },
   sectionTitle: { ...AppTypography.title, fontSize: 22, lineHeight: 30, color: AppColors.text },
-  hint: { ...AppTypography.caption, fontSize: 14, color: AppColors.textSecondary },
-  label: { ...AppTypography.label, fontSize: 14, fontWeight: '700', color: AppColors.text },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: AppSpacing.sm, justifyContent: 'space-between' },
-  tile: { width: '32%', minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6,
-    paddingHorizontal: AppSpacing.lg, borderRadius: AppRadius.field, borderWidth: 1.5, borderColor: AppColors.border, backgroundColor: AppColors.surface },
-  tileCompact: { width: '48.5%' },
-  pill: { minHeight: 44, paddingHorizontal: 18, borderRadius: 999, borderWidth: 1.5, borderColor: AppColors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: AppColors.surface },
-  choiceOn: { borderColor: AppColors.text, backgroundColor: AppColors.soft },
-  choiceText: { ...AppTypography.label, flexShrink: 1, color: AppColors.textSecondary },
-  choiceTextOn: { color: AppColors.text, fontWeight: '700' },
-  pressed: { backgroundColor: AppColors.soft },
-  kinds: { gap: AppSpacing.sm },
-  kind: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.md, padding: AppSpacing.lg, borderRadius: AppRadius.field,
-    borderWidth: 1.5, borderColor: AppColors.border, backgroundColor: AppColors.surface },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: AppColors.textFaint, alignItems: 'center', justifyContent: 'center' },
-  radioOn: { borderColor: AppColors.text },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: AppColors.text },
-  kindText: { flex: 1, gap: 2 },
-  kindTitle: { ...AppTypography.heading, fontSize: 17, color: AppColors.text },
-  kindBody: { ...AppTypography.caption, fontSize: 14, color: AppColors.textSecondary },
-  duration: { gap: AppSpacing.sm, paddingTop: AppSpacing.xs },
-  durationRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: AppSpacing.sm },
-  fineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: AppSpacing.xs },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.sm },
-  stepButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: AppColors.soft, alignItems: 'center', justifyContent: 'center' },
-  stepDisabled: { opacity: 0.35 },
-  stepSign: { fontSize: 20, lineHeight: 22, color: AppColors.text, fontWeight: '600' },
-  stepValue: { ...AppTypography.label, minWidth: 40, textAlign: 'center', color: AppColors.text },
-  preview: { gap: AppSpacing.sm, padding: AppSpacing.lg, borderRadius: 20, borderWidth: 1.5, borderColor: AppColors.border },
-  previewTitle: { ...AppTypography.title, fontSize: 21, lineHeight: 29, color: AppColors.text },
-  previewBody: { ...AppTypography.body, color: AppColors.textSecondary },
-  previewMeta: { ...AppTypography.caption, color: AppColors.textFaint },
-  costRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: AppColors.border },
-  costLabel: { ...AppTypography.body, color: AppColors.textSecondary },
-  costValue: { ...AppTypography.label, color: AppColors.text },
-  costStrong: { fontSize: 17 },
-  costNote: { ...AppTypography.caption, color: AppColors.textFaint },
-  warn: { ...AppTypography.caption, color: AppColors.danger, fontWeight: '600' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: AppSpacing.sm },
+  topic: { minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  topicText: { ...AppTypography.label, fontSize: 14, fontWeight: '700' },
+  quickCard: { gap: AppSpacing.md, padding: AppSpacing.lg, borderRadius: 20, backgroundColor: AppColors.soft },
+  quickHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  quickTitle: { ...AppTypography.heading, color: AppColors.text },
+  quickValue: { fontSize: 32, lineHeight: 38, fontWeight: '900', color: AppColors.text, fontVariant: ['tabular-nums'] },
+  quickEnd: { ...AppTypography.caption, color: AppColors.textSecondary },
+  slider: { height: 56, justifyContent: 'center' },
+  track: { height: 8, borderRadius: 4, backgroundColor: AppColors.border, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4 },
+  thumb: { position: 'absolute', top: 8, width: 28, height: 28, borderRadius: 14, borderWidth: 3, backgroundColor: AppColors.surface },
+  ticks: { position: 'absolute', left: 0, right: 0, bottom: -4, flexDirection: 'row', justifyContent: 'space-between' },
+  tick: { ...AppTypography.caption, fontSize: 12, color: AppColors.textSecondary },
+  coinLine: { ...AppTypography.label, color: AppColors.text, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  warn: { ...AppTypography.caption, color: AppColors.danger, fontWeight: '600', textAlign: 'center' },
   footer: { flexDirection: 'row', gap: AppSpacing.sm },
-  footerBack: { flex: 1 },
-  footerNext: { flex: 2 },
-  drafts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: AppSpacing.lg, paddingTop: AppSpacing.xs },
-  draftLink: { ...AppTypography.caption, color: AppColors.textSecondary, fontWeight: '600', textDecorationLine: 'underline' },
-  draftDisabled: { color: AppColors.textFaint },
-  draftState: { ...AppTypography.caption, color: AppColors.textFaint },
+  dim: { opacity: 0.45 },
+  dialogBody: { ...AppTypography.body, fontSize: 14, color: AppColors.textSecondary, paddingBottom: AppSpacing.sm },
 });
