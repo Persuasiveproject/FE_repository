@@ -290,17 +290,7 @@ export default function HomeScreen() {
             {data.recommended.length > 0 && <View>
               {data.recommended.slice(0, 4).map((item, i) => <CompactDebateRow key={item.id} discussion={item} first={i === 0} />)}
             </View>}
-            {data.popular.length > CAROUSEL_MAX && <>
-              <View style={styles.divider} />
-              <View style={styles.sectionHead}>
-                <Text accessibilityRole="header" style={styles.heading}>더 많은 끝장토론</Text>{allLink}
-              </View>
-              <View>
-                {data.popular.slice(CAROUSEL_MAX, CAROUSEL_MAX + 5).map((item, i) => <CompactDebateRow key={item.id} discussion={item} first={i === 0} />)}
-              </View>
-            </>}
-            </>}
-            {/* 끝장토론을 먼저 보여 주고, 간단토론은 그 아래에 작게 둔다. */}
+            {/* 간단토론은 관심 주제와 더 많은 끝장토론 사이에 작게 둔다. */}
             {data.quick.length > 0 && <View style={styles.divider} />}
             {data.quick.length > 0 && <View style={styles.quickStrip}>
               <View style={styles.blockHead}>
@@ -311,6 +301,16 @@ export default function HomeScreen() {
                 <Text style={styles.quickMoreText}>{showAllQuick ? '접기' : `간단토론 ${data.quick.length - 2}개 더 보기`}</Text>
               </Pressable>}
             </View>}
+            {data.popular.length > CAROUSEL_MAX && <>
+              <View style={styles.divider} />
+              <View style={styles.sectionHead}>
+                <Text accessibilityRole="header" style={styles.heading}>더 많은 끝장토론</Text>{allLink}
+              </View>
+              <View>
+                {data.popular.slice(CAROUSEL_MAX, CAROUSEL_MAX + 5).map((item, i) => <CompactDebateRow key={item.id} discussion={item} first={i === 0} />)}
+              </View>
+            </>}
+            </>}
             <RecentResult divider={<View style={styles.divider} />} />
           </>}
         </ScrollView>
