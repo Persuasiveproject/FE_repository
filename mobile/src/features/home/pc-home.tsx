@@ -5,7 +5,6 @@ import { AppButton } from '@/components/ui/app-button';
 import { CategoryChip } from '@/components/ui/category-chip';
 import { Icon } from '@/components/ui/icon';
 import { PressScale } from '@/components/ui/press-scale';
-import { Segmented } from '@/components/ui/segmented';
 import { AppColors, AppTypography, StanceColors } from '@/constants/theme';
 import { STANCE_LABEL, timeLeft } from '@/features/core/rules';
 import { TrendChart } from '@/features/debates/trend-card';
@@ -23,12 +22,26 @@ const open = (id: string | number) => router.navigate({ pathname: '/discussions/
 // PC 홈: 맨 위에 오늘 가장 붐비는 토론 하나를 크게(양쪽 대표 의견과 참여 흐름), 아래에 토론 목록,
 // 오른쪽에 내 참여 중·알림·최근 끝난 토론. 숫자 표 대신 무엇을 두고 다투는지가 먼저 보이게 한다.
 // 진행 중 찬반 비율은 비공개 규칙이라 쓰지 않고, 비율은 끝난 토론 결과에만 쓴다.
+// 맨 위 칸에는 손님이 어느 정도 모인 토론만 올린다(시험용 토론이 오늘 한 명 늘어 맨 위로 오르지 않게).
+const SPOTLIGHT_MIN = 10;
+
 export function PcHome({ popular }: { popular: Discussion[] }) {
+  const spot = popular.find((item) => item.participants >= SPOTLIGHT_MIN) ?? popular[0];
+  const loader = useCallback(async () => {
+    const [categories, page] = await Promise.all([getPublicCategories(), getPublicDebates({ status: 'OPEN' })]);
+    return page.data.debates.map((item) => toDiscussion(item, categories));
+  }, []);
+  const { resource } = useFocusResource(loader);
+  const open = resource.status === 'success' ? resource.data : [];
   return <ScrollView contentContainerStyle={styles.page}>
     <View style={styles.inner}>
       <View style={styles.main}>
-        {popular[0] && <Spotlight discussion={popular[0]} />}
-        <DebateBoard exclude={popular[0] ? String(popular[0].id) : null} />
+        {spot && <Spotlight discussion={spot} />}
+        <View style={styles.pair}>
+          <ClosingSoon items={open} />
+          <TodayMovers items={open} />
+        </View>
+        <TopicBrowser items={open} loading={resource.status === 'loading'} />
       </View>
       <View style={styles.rail}>
         <MyRail />
@@ -36,6 +49,72 @@ export function PcHome({ popular }: { popular: Discussion[] }) {
       </View>
     </View>
   </ScrollView>;
+}
+
+// 곧 문 닫는 토론 3개: 남은 시간을 큰 글씨로.
+function ClosingSoon({ items }: { items: Discussion[] }) {
+  const [now] = useState(() => Date.now());
+  const rows = items.filter((item) => item.endsAt && Date.parse(item.endsAt) > now)
+    .sort((a, b) => Date.parse(a.endsAt!) - Date.parse(b.endsAt!)).slice(0, 3);
+  return <View style={[styles.card, styles.half]}>
+    <Text accessibilityRole="header" style={styles.blockHeading}>곧 문 닫아요</Text>
+    {rows.length === 0 && <Text style={styles.note}>마감이 가까운 토론이 없어요</Text>}
+    {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, ${timeLeft(row.endsAt)}`} onPress={() => open(row.id)}
+      style={({ hovered }: { hovered?: boolean }) => [styles.closeRow, hovered && styles.trHover]}>
+      <Text style={styles.closeTime}>{(timeLeft(row.endsAt) ?? '').replace(' 남음', '')}</Text>
+      <View style={styles.flex}>
+        <Text numberOfLines={1} style={styles.rowTitleText}>{row.title}</Text>
+        <Text style={styles.metaText}>{row.category} · 손님 {row.participants}</Text>
+      </View>
+    </Pressable>)}
+  </View>;
+}
+
+// 오늘 손님이 몰린 토론 5개: +n과 짧은 막대로 비교한다.
+function TodayMovers({ items }: { items: Discussion[] }) {
+  const rows = items.filter((item) => (item.todayJoins ?? 0) > 0).sort((a, b) => (b.todayJoins ?? 0) - (a.todayJoins ?? 0)).slice(0, 5);
+  const max = rows[0]?.todayJoins ?? 1;
+  return <View style={[styles.card, styles.half]}>
+    <Text accessibilityRole="header" style={styles.blockHeading}>오늘 손님이 몰린 토론</Text>
+    {rows.length === 0 && <Text style={styles.note}>오늘 새로 들어온 손님이 아직 없어요</Text>}
+    {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, 오늘 ${row.todayJoins}명`} onPress={() => open(row.id)}
+      style={({ hovered }: { hovered?: boolean }) => [styles.moveRow, hovered && styles.trHover]}>
+      <Text numberOfLines={1} style={[styles.rowTitleText, styles.flex]}>{row.title}</Text>
+      <View style={styles.moveTrack}><View style={[styles.moveBar, { width: `${Math.max(8, ((row.todayJoins ?? 0) / max) * 100)}%` }]} /></View>
+      <Text style={styles.moveNum}>+{row.todayJoins}</Text>
+    </Pressable>)}
+  </View>;
+}
+
+// 주제별로 보기: 주제 칩(열린 토론 수)을 고르면 그 주제 토론만 펼친다.
+function TopicBrowser({ items, loading }: { items: Discussion[]; loading: boolean }) {
+  const topics = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const item of items) count.set(item.category, (count.get(item.category) ?? 0) + 1);
+    return [...count.entries()].sort((a, b) => b[1] - a[1]);
+  }, [items]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const topic = picked && topics.some(([name]) => name === picked) ? picked : topics[0]?.[0] ?? null;
+  const rows = items.filter((item) => item.category === topic).sort((a, b) => b.participants - a.participants);
+  return <View style={styles.card}>
+    <Text accessibilityRole="header" style={styles.blockHeading}>주제별로 보기</Text>
+    {loading && <Text style={styles.note}>불러오는 중</Text>}
+    <View style={styles.topicChips}>{topics.map(([name, count]) => { const on = name === topic;
+      return <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setPicked(name)}
+        style={[styles.topicChip, on && styles.topicChipOn]}>
+        <Text style={[styles.topicChipText, on && styles.topicChipTextOn]}>{name} <Text style={on ? styles.topicChipTextOn : styles.metaText}>{count}</Text></Text>
+      </Pressable>; })}</View>
+    <View style={styles.topicList}>
+      {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} onPress={() => open(row.id)}
+        style={({ hovered }: { hovered?: boolean }) => [styles.topicRow, hovered && styles.trHover]}>
+        <View style={styles.flex}>
+          <Text numberOfLines={1} style={styles.rowTitleText}>{row.title}</Text>
+          {!!row.description && <Text numberOfLines={1} style={styles.metaText}>{row.description}</Text>}
+        </View>
+        <Text style={styles.metaText}>{row.kind === '간단토론' ? '간단' : '끝장'} · 손님 {row.participants} · 의견 {row.opinionCount ?? 0} · {timeLeft(row.endsAt) ?? '-'}</Text>
+      </Pressable>)}
+    </View>
+  </View>;
 }
 
 function Spotlight({ discussion }: { discussion: Discussion }) {
@@ -68,53 +147,6 @@ function Spotlight({ discussion }: { discussion: Discussion }) {
       {trend.length >= 2 && <View style={styles.spotChart}><TrendChart points={trend} /></View>}
     </View>
   </PressScale>;
-}
-
-type Kind = 'ALL' | 'ENDLESS' | 'QUICK';
-type Sort = 'participants' | 'today' | 'opinions' | 'deadline';
-const SORTS: { value: Sort; label: string }[] = [{ value: 'participants', label: '손님순' }, { value: 'today', label: '오늘 늘어난 순' }, { value: 'opinions', label: '의견순' }, { value: 'deadline', label: '마감 임박순' }];
-
-// 토론 목록: 두 줄 격자. 한 칸에 주제·제목·설명 한 줄·숫자를 같이 보여 준다.
-function DebateBoard({ exclude }: { exclude: string | null }) {
-  const [kind, setKind] = useState<Kind>('ALL');
-  const [sort, setSort] = useState<Sort>('participants');
-  const loader = useCallback(async () => {
-    const [categories, page] = await Promise.all([getPublicCategories(), getPublicDebates({ status: 'OPEN', kind: kind === 'ALL' ? undefined : kind })]);
-    return page.data.debates.map((item) => toDiscussion(item, categories));
-  }, [kind]);
-  const { resource } = useFocusResource(loader);
-  const rows = useMemo(() => {
-    if (resource.status !== 'success') return [];
-    const value = (row: Discussion) => sort === 'participants' ? row.participants : sort === 'today' ? row.todayJoins ?? 0
-      : sort === 'opinions' ? row.opinionCount ?? 0 : -(row.endsAt ? Date.parse(row.endsAt) : Infinity);
-    return resource.data.filter((row) => String(row.id) !== exclude).sort((a, b) => value(b) - value(a));
-  }, [resource, sort, exclude]);
-  return <View style={styles.board}>
-    <View style={styles.boardHead}>
-      <Text accessibilityRole="header" style={styles.boardTitle}>지금 문 연 토론</Text>
-      <View style={styles.kind}><Segmented value={kind} onChange={setKind}
-        options={[{ value: 'ALL', label: '전체' }, { value: 'ENDLESS', label: '끝장' }, { value: 'QUICK', label: '간단' }]} /></View>
-    </View>
-    <View style={styles.sorts}>{SORTS.map((option) => <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: sort === option.value }}
-      onPress={() => setSort(option.value)} style={[styles.sort, sort === option.value && styles.sortOn]}>
-      <Text style={[styles.sortText, sort === option.value && styles.sortTextOn]}>{option.label}</Text></Pressable>)}</View>
-    {resource.status === 'loading' && <Text style={styles.note}>불러오는 중</Text>}
-    {resource.status === 'error' && <Text style={styles.note}>{resource.error.message}</Text>}
-    {resource.status === 'success' && rows.length === 0 && <Text style={styles.note}>지금 열린 토론이 없어요</Text>}
-    <View style={styles.grid}>
-      {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} onPress={() => open(row.id)}
-        style={({ hovered }: { hovered?: boolean }) => [styles.cell, hovered && styles.trHover]}>
-        <View style={styles.cellHead}><CategoryChip name={row.category} /><Text style={styles.metaText}>{row.kind === '간단토론' ? '간단' : '끝장'} · {timeLeft(row.endsAt) ?? '-'}</Text></View>
-        <Text numberOfLines={2} style={styles.cellTitle}>{row.title}</Text>
-        {!!row.description && <Text numberOfLines={1} style={styles.cellDesc}>{row.description}</Text>}
-        <View style={styles.spotStats}>
-          <Text style={styles.stat}>손님 <Text style={styles.statNum}>{row.participants}</Text></Text>
-          <Text style={styles.stat}>의견 <Text style={styles.statNum}>{row.opinionCount ?? 0}</Text></Text>
-          {!!row.todayJoins && <Text style={styles.stat}>오늘 <Text style={styles.statNum}>+{row.todayJoins}</Text></Text>}
-        </View>
-      </Pressable>)}
-    </View>
-  </View>;
 }
 
 function RecentResultMini() {
@@ -187,6 +219,25 @@ function MyRail() {
 }
 
 const styles = StyleSheet.create({
+  pair: { flexDirection: 'row', gap: 20, alignItems: 'stretch' },
+  half: { flex: 1, minWidth: 0 },
+  flex: { flex: 1, minWidth: 0 },
+  card: { backgroundColor: AppColors.surface, borderRadius: 20, padding: 20, gap: 8 },
+  blockHeading: { ...AppTypography.heading, fontSize: 17, color: AppColors.text, paddingBottom: 4 },
+  rowTitleText: { ...AppTypography.label, fontSize: 15, color: AppColors.text },
+  closeRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 10 },
+  closeTime: { width: 72, fontSize: 22, lineHeight: 28, fontWeight: '900', color: AppColors.text, letterSpacing: -0.4 },
+  moveRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 6, borderRadius: 10 },
+  moveTrack: { width: 90, height: 6, borderRadius: 3, backgroundColor: AppColors.soft, overflow: 'hidden' },
+  moveBar: { height: 6, borderRadius: 3, backgroundColor: AppColors.primary },
+  moveNum: { width: 40, textAlign: 'right', ...AppTypography.label, fontWeight: '800', color: AppColors.text, fontVariant: ['tabular-nums'] },
+  topicChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  topicChip: { paddingHorizontal: 14, minHeight: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: AppColors.soft },
+  topicChipOn: { backgroundColor: AppColors.primary },
+  topicChipText: { ...AppTypography.caption, fontWeight: '700', color: AppColors.text },
+  topicChipTextOn: { color: AppColors.onPrimary },
+  topicList: { paddingTop: 6 },
+  topicRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 10, borderBottomWidth: 1, borderBottomColor: AppColors.border },
   page: { paddingVertical: 24, paddingHorizontal: 24 },
   inner: { width: '100%', maxWidth: 1400, alignSelf: 'center', flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 20 },

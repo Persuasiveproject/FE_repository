@@ -23,23 +23,24 @@ function open(item: Discussion) {
   router.navigate({ pathname: '/discussions/[id]', params: { id: String(item.id) } });
 }
 
-export function QuickDebateCard({ discussion, now }: { discussion: Discussion; now: number }) {
+export function QuickDebateCard({ discussion, now, small = false }: { discussion: Discussion; now: number; small?: boolean }) {
   const left = minutesLeft(discussion.endsAt, now) ?? 0;
   const urgent = left <= 3;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${discussion.title}, ${left}분 남음`} onPress={() => open(discussion)}
-    style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-    <View style={[styles.timer, urgent && styles.timerUrgent]}>
-      <Text style={[styles.timerValue, urgent && styles.timerValueUrgent]}>{left >= 60 ? Math.floor(left / 60) : left}</Text>
+    style={({ pressed }) => [styles.card, small && styles.cardSmall, pressed && styles.pressed]}>
+    <View style={[styles.timer, small && styles.timerSmall, urgent && styles.timerUrgent]}>
+      <Text style={[styles.timerValue, small && styles.timerValueSmall, urgent && styles.timerValueUrgent]}>{left >= 60 ? Math.floor(left / 60) : left}</Text>
       <Text style={[styles.timerUnit, urgent && styles.timerValueUrgent]}>{left >= 60 ? '시간 남음' : '분 남음'}</Text>
     </View>
     <View style={styles.body}>
-      <Text numberOfLines={2} style={styles.title}>{discussion.title}</Text>
-      <View style={styles.metaRow}><CategoryChip name={discussion.category} /><Text style={styles.meta}>손님 {discussion.participants}명</Text></View>
+      <Text numberOfLines={small ? 1 : 2} style={[styles.title, small && styles.titleSmall]}>{discussion.title}</Text>
+      {small ? <Text style={styles.meta}>{discussion.category} · 손님 {discussion.participants}명</Text>
+        : <View style={styles.metaRow}><CategoryChip name={discussion.category} /><Text style={styles.meta}>손님 {discussion.participants}명</Text></View>}
     </View>
   </Pressable>;
 }
 
-export function QuickDebateList({ items, empty = 'full' }: { items: Discussion[]; empty?: 'full' | 'compact' }) {
+export function QuickDebateList({ items, empty = 'full', small = false }: { items: Discussion[]; empty?: 'full' | 'compact'; small?: boolean }) {
   const now = useNow();
   const live = items.filter((item) => (minutesLeft(item.endsAt, now) ?? 0) > 0);
   if (live.length === 0) return <View style={empty === 'full' ? styles.empty : styles.emptyCompact}>
@@ -49,7 +50,7 @@ export function QuickDebateList({ items, empty = 'full' }: { items: Discussion[]
       <Text style={styles.emptyButtonText}>간단토론 열기</Text>
     </Pressable>
   </View>;
-  return <View style={styles.list}>{live.map((item) => <QuickDebateCard key={item.id} discussion={item} now={now} />)}</View>;
+  return <View style={styles.list}>{live.map((item) => <QuickDebateCard key={item.id} discussion={item} now={now} small={small} />)}</View>;
 }
 
 // PC 홈 오른쪽 패널
@@ -64,6 +65,11 @@ const styles = StyleSheet.create({
   list: { gap: AppSpacing.sm },
   card: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.md, paddingVertical: AppSpacing.md, borderBottomWidth: 1, borderBottomColor: AppColors.border },
   timer: { width: 58, height: 58, borderRadius: 16, backgroundColor: AppColors.soft, alignItems: 'center', justifyContent: 'center' },
+  // 홈에서 끝장토론 아래에 작게 둘 때.
+  cardSmall: { paddingVertical: AppSpacing.sm, gap: AppSpacing.sm },
+  timerSmall: { width: 44, height: 44, borderRadius: 12 },
+  timerValueSmall: { fontSize: 16, lineHeight: 20 },
+  titleSmall: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   timerUrgent: { backgroundColor: AppColors.dangerSoft },
   timerValue: { fontSize: 22, lineHeight: 26, fontWeight: '800', color: AppColors.text },
   timerUnit: { fontSize: 11, lineHeight: 14, fontWeight: '600', color: AppColors.textSecondary },

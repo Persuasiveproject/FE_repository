@@ -273,16 +273,6 @@ export default function HomeScreen() {
               </View>
               <FeaturedCarousel items={data.popular.slice(0, CAROUSEL_MAX)} />
             </>}
-            {data.quick.length > 0 && <View style={styles.divider} />}
-            {data.quick.length > 0 && <View style={styles.quickStrip}>
-              <View style={styles.blockHead}>
-                <Text accessibilityRole="header" style={styles.heading}>지금 열린 간단토론</Text>
-              </View>
-              <QuickDebateList items={showAllQuick ? data.quick : data.quick.slice(0, 2)} empty="compact" />
-              {data.quick.length > 2 && <Pressable accessibilityRole="button" onPress={() => setShowAllQuick((v) => !v)} style={styles.quickMore}>
-                <Text style={styles.quickMoreText}>{showAllQuick ? '접기' : `간단토론 ${data.quick.length - 2}개 더 보기`}</Text>
-              </Pressable>}
-            </View>}
             {tablet ? <View style={styles.twoCol}>
               {data.recommended.length > 0 && <View style={styles.col}>
                 <View style={styles.sectionHead}><Text accessibilityRole="header" style={styles.heading}>관심 주제에서 고른 토론</Text></View>
@@ -310,6 +300,17 @@ export default function HomeScreen() {
               </View>
             </>}
             </>}
+            {/* 끝장토론을 먼저 보여 주고, 간단토론은 그 아래에 작게 둔다. */}
+            {data.quick.length > 0 && <View style={styles.divider} />}
+            {data.quick.length > 0 && <View style={styles.quickStrip}>
+              <View style={styles.blockHead}>
+                <Text accessibilityRole="header" style={styles.headingSmall}>지금 열린 간단토론</Text>
+              </View>
+              <QuickDebateList items={showAllQuick ? data.quick : data.quick.slice(0, 2)} empty="compact" small />
+              {data.quick.length > 2 && <Pressable accessibilityRole="button" onPress={() => setShowAllQuick((v) => !v)} style={styles.quickMore}>
+                <Text style={styles.quickMoreText}>{showAllQuick ? '접기' : `간단토론 ${data.quick.length - 2}개 더 보기`}</Text>
+              </Pressable>}
+            </View>}
             <RecentResult divider={<View style={styles.divider} />} />
           </>}
         </ScrollView>
@@ -407,6 +408,7 @@ const styles = StyleSheet.create({
   more: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
   moreText: { ...AppTypography.label, fontSize: 14, color: AppColors.text },
   // 홈 섹션 사이 구분선: 탐색 목록의 항목 구분선과 같은 색·굵기.
+  headingSmall: { ...AppTypography.label, fontWeight: '700', color: AppColors.textSecondary },
   divider: { height: 1, backgroundColor: AppColors.border, marginTop: AppSpacing.md },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: AppSpacing.sm },
   heading: { ...AppTypography.heading, fontSize: 19, color: AppColors.text },
