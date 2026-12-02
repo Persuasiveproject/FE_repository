@@ -150,21 +150,29 @@ function CreateForm({ categories = [...CREATE_CATEGORIES], initialDraft, initial
     {stage === 'kind' && <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.sectionTitle}>어떤 토론을 열까요?</Text>
       <View style={styles.kinds}>
-        {(['QUICK', 'ENDLESS'] as const).map((kind) => { const on = input.kind === kind && !!initialDraft;
-          return <PressScale key={kind} accessibilityRole="button" accessibilityLabel={kind === 'QUICK' ? '간단토론' : '끝장토론'}
-            onPress={() => { haptic.select(); patch('kind', kind); go('topic'); }} style={[styles.kind, on && styles.kindOn]}>
-            <View style={styles.kindHead}>
-              <Text style={styles.kindName}>{kind === 'QUICK' ? '간단토론' : '끝장토론'}</Text>
-              <Text style={styles.kindBig}>{kind === 'QUICK' ? '5~15분' : '3일'}</Text>
-            </View>
-            <Text style={styles.kindLead}>{KIND_INFO[kind].lead}</Text>
-            <View style={styles.kindFacts}>
-              {KIND_INFO[kind].facts.map(([label, value]) => <View key={label} style={styles.kindFactRow}>
-                <Text style={styles.kindFactLabel}>{label}</Text><Text style={styles.kindFactValue}>{value}</Text>
-              </View>)}
-            </View>
-            <Text numberOfLines={1} style={styles.kindExample}>예: {KIND_INFO[kind].example}</Text>
-          </PressScale>; })}
+        {/* 끝장토론을 위에 크게, 간단토론은 아래에 작게(2026-12-03 PM 요청). */}
+        <PressScale accessibilityRole="button" accessibilityLabel="끝장토론" onPress={() => { haptic.select(); patch('kind', 'ENDLESS'); go('topic'); }}
+          style={[styles.kind, styles.kindMain, input.kind === 'ENDLESS' && !!initialDraft && styles.kindOn]}>
+          <View style={styles.kindHead}>
+            <Text style={styles.kindName}>끝장토론</Text>
+            <Text style={styles.kindBig}>3일</Text>
+          </View>
+          <Text style={styles.kindLead}>{KIND_INFO.ENDLESS.lead}</Text>
+          <View style={styles.kindFacts}>
+            {KIND_INFO.ENDLESS.facts.map(([label, value]) => <View key={label} style={styles.kindFactRow}>
+              <Text style={styles.kindFactLabel}>{label}</Text><Text style={styles.kindFactValue}>{value}</Text>
+            </View>)}
+          </View>
+          <Text numberOfLines={1} style={styles.kindExample}>예: {KIND_INFO.ENDLESS.example}</Text>
+        </PressScale>
+        <PressScale accessibilityRole="button" accessibilityLabel="간단토론" onPress={() => { haptic.select(); patch('kind', 'QUICK'); go('topic'); }}
+          style={[styles.kind, styles.kindSmall, input.kind === 'QUICK' && !!initialDraft && styles.kindOn]}>
+          <View style={styles.flexOne}>
+            <Text style={styles.kindNameSmall}>간단토론</Text>
+            <Text numberOfLines={1} style={styles.kindFactValue}>{KIND_INFO.QUICK.lead}</Text>
+          </View>
+          <Text style={styles.kindBigSmall}>5~15분</Text>
+        </PressScale>
       </View>
     </View>}
 
@@ -279,6 +287,12 @@ const styles = StyleSheet.create({
   headerIcon: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   kinds: { gap: AppSpacing.md },
   kind: { padding: AppSpacing.xl, borderRadius: 18, backgroundColor: AppColors.soft, gap: AppSpacing.md },
+  // 끝장토론 카드는 진한 바탕으로 강조하고, 간단토론은 한 줄 카드로 줄인다.
+  kindMain: { backgroundColor: AppColors.soft, borderWidth: 2, borderColor: AppColors.text },
+  kindSmall: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.md, paddingVertical: AppSpacing.lg },
+  kindNameSmall: { ...AppTypography.label, fontWeight: '700', color: AppColors.text },
+  kindBigSmall: { fontSize: 18, lineHeight: 24, fontWeight: '800', color: AppColors.textSecondary },
+  flexOne: { flex: 1, gap: 2 },
   kindHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   kindLead: { ...AppTypography.body, color: AppColors.text },
   kindFactRow: { flexDirection: 'row', gap: AppSpacing.md, paddingVertical: 2 },
