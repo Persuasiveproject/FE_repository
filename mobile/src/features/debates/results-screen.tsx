@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { AppColors } from '@/constants/theme';
 import { Page } from '@/components/page';
 import { ResourceContent } from '@/components/resource-content';
 import { AppButton } from '@/components/ui/app-button';
@@ -32,8 +33,20 @@ export default function ResultsScreen() {
           </View>;
         })}
       </Panel>
+      {results.demographics && <Panel><Heading>누가 참여했을까요?</Heading>
+        {([['성별', results.demographics.gender], ['나이', results.demographics.age], ['지역', results.demographics.region]] as const).map(([title, rows]) => rows && <View key={title} style={styles.group}>
+          <Body>{title}</Body>
+          {rows.filter((row) => row.count > 0).map((row) => <View key={row.label} style={styles.demoRow}>
+            <Caption>{GENDER_LABEL[row.label] ?? row.label}</Caption>
+            <View style={[styles.track, styles.demoTrack]}><View style={{ height: 8, borderRadius: 4, width: `${Math.min(100, row.percentage)}%`, backgroundColor: '#16181C' }} /></View>
+            <Caption>{row.percentage.toFixed(1)}%</Caption>
+          </View>)}
+        </View>)}
+      </Panel>}
       <Caption>집계 시각: {new Date(results.computedAt).toLocaleString('ko-KR')}</Caption>
     </>}</ResourceContent>
   </Page>;
 }
-const styles = StyleSheet.create({ distribution: { gap: 8 }, track: { backgroundColor: '#E3E9EE', borderRadius: 6, overflow: 'hidden' } });
+const GENDER_LABEL: Record<string, string> = { M: '남성', F: '여성', OTHER: '기타' };
+const styles = StyleSheet.create({ distribution: { gap: 8 }, track: { backgroundColor: AppColors.soft, borderRadius: 6, overflow: 'hidden' },
+  group: { gap: 6 }, demoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, demoTrack: { flex: 1 } });

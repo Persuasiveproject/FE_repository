@@ -14,5 +14,6 @@ export function useMutation() {
     catch (caught) { if (mounted.current) setError(caught instanceof Error ? caught.message : '요청을 처리하지 못했습니다.'); }
     finally { lock.current = false; if (mounted.current) setPending(false); }
   }, []);
-  return { run, pending, error };
+  const reset = useCallback(() => setError(''), []);
+  return { run, pending, error, reset };
 }

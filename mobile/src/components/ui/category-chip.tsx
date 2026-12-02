@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { AppTypography } from '@/constants/theme';
+import { AppColors, AppTypography } from '@/constants/theme';
 
 // 카테고리 색. 찬성(파랑)·반대(빨강)와 헷갈리지 않게 그 두 색상 범위를 피했다(색상환 거리 28° 이상).
 // 글자·배경 대비는 모두 5:1 이상(WCAG AA 4.5:1 기준). 색만으로 구분하지 않도록 이름은 늘 글자로 쓴다.
@@ -16,7 +16,13 @@ const COLORS: Record<string, { bg: string; fg: string }> = {
 };
 // 목록에 없는 카테고리(시연용 옛 이름 등)는 이름으로 같은 색을 고른다. 화면마다 같은 카테고리는 같은 색이다.
 const FALLBACK = Object.values(COLORS).slice(0, 8);
-export function categoryColor(name: string) {
+// 2026-12-02 PM 결정: 주제마다 다른 색이 화면에서 따로 놀아서, 주제는 모두 같은 회색으로 보여 준다.
+const NEUTRAL = { bg: AppColors.soft, fg: AppColors.textSecondary };
+export function categoryColor(_name: string) {
+  return NEUTRAL;
+}
+// 예전 주제별 색(통계 차트 등에서 다시 쓸 때를 위해 남겨 둔다).
+export function topicHue(name: string) {
   const clean = name.replace(/^\[[^\]]*\]\s*/, '').trim();
   if (COLORS[clean]) return COLORS[clean];
   let hash = 0;

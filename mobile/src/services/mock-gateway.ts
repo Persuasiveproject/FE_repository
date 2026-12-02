@@ -209,6 +209,20 @@ export function createMockGateway(options: { enabled?: boolean; now?: () => numb
       const suggestion = kept.join(' ').trim() || '이 주장에는 동의하기 어려워요. 제 생각을 이유와 함께 말해 볼게요.';
       return { verdict: 'SUGGEST', reasons, suggestion };
     },
+    async reportOpinion(opinionId) {
+      if (!opinionId) throw new DomainError('REPORT_INVALID', '신고할 글을 찾을 수 없어요.');
+    },
+    async deletePost(postId) {
+      const opinion = opinions.find((item) => item.id === postId);
+      if (!opinion) throw new DomainError('POST_NOT_FOUND', '글을 찾을 수 없어요.');
+      opinions.splice(opinions.indexOf(opinion), 1);
+    },
+    async listMyPosts() {
+      return [];
+    },
+    async getCreditHistory() {
+      return [{ id: 'credit-signup', label: '가입 축하', amount: 30, createdAt: new Date().toISOString() }];
+    },
     async getWallet() {
       requireUser();
       return { balance: profile.coins, transactions: [

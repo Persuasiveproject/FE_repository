@@ -1,4 +1,4 @@
-import type { AuthResult, AuthTerm, ChangeStanceInput, CoachResult, CompleteSignupInput, PhoneCodeResult, CreateDebateInput, CreateOpinionInput, Debate, IssueMap, DebateResults, JoinedDebateCard, Membership, Opinion, Profile, SavedDraft, SignUpInput, Stance, Summary, Wallet } from '../types/core';
+import type { AuthResult, AuthTerm, ChangeStanceInput, CoachResult, CompleteSignupInput, PhoneCodeResult, CreateDebateInput, CreateOpinionInput, Debate, IssueMap, DebateResults, JoinedDebateCard, Membership, Opinion, Profile, SavedDraft, SignUpInput, Stance, Summary, Wallet, Badge, CreditEntry, OpinionReference, Demographic, MyPost, SimilarDebate, TrendPoint } from '../types/core';
 import type { BasicCredentials } from './basic-auth';
 
 // 화면용 계약입니다. mock/http 구현은 gateway.ts 한 곳에서 선택합니다.
@@ -33,6 +33,26 @@ export interface AppGateway {
   getIssues?(id: string): Promise<IssueMap>;
   coachOpinion?(input: CreateOpinionInput): Promise<CoachResult>;
   getWallet(): Promise<Wallet>;
+  reportOpinion?(opinionId: string, reason: string): Promise<void>;
+  getCreditHistory?(): Promise<CreditEntry[]>;
+  deletePost?(postId: string): Promise<void>;
+  listMyPosts?(): Promise<MyPost[]>;
+  challengeReference?(referenceId: string, reason: string): Promise<void>;
+  saveReference?(postId: string, url: string, referenceId?: string): Promise<OpinionReference>;
+  deleteReference?(referenceId: string): Promise<void>;
+  setBookmark?(postId: string, on: boolean): Promise<void>;
+  listBookmarks?(): Promise<MyPost[]>;
+  markNotificationRead?(notificationId: string): Promise<void>;
+  markAllNotificationsRead?(): Promise<void>;
+  listBadges?(): Promise<Badge[]>;
+  getTrend?(debateId: string): Promise<TrendPoint[]>;
+  findSimilarDebates?(title: string): Promise<SimilarDebate[]>;
+  getDemographic?(): Promise<Demographic>;
+  saveDemographic?(input: Demographic): Promise<Demographic>;
+  /** 결과 통계 동의 철회(DELETE /v1/me/demographic/consent). */
+  withdrawStatisticsConsent?(): Promise<void>;
+  /** 회원 탈퇴(DELETE /v1/me). 성공하면 이 기기에서도 로그아웃한다. */
+  deleteAccount?(): Promise<void>;
 }
 export class DomainError extends Error {
   readonly code: string;

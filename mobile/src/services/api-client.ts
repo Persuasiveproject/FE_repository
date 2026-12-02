@@ -21,6 +21,41 @@ type Options = {
   idempotencyKey?: string;
 } & ({ auth: 'login'; credentials: BasicCredentials } | { auth: 'public' | 'optional' | 'required'; credentials?: never });
 
+// 서버가 영어 문구를 보내는 오류는 앱에서 한국어로 바꿔 보여 줍니다. 서버가 한국어로 보낸 문구는 그대로 둡니다.
+const KO_MESSAGES: Record<string, string> = {
+  IDENTITY_VERIFICATION_REQUIRED: '본인 확인을 마친 회원만 참여하고 글을 쓸 수 있어요.',
+  NOT_PARTICIPANT: '토론에 참여한 뒤에 할 수 있어요.',
+  ALREADY_PARTICIPATING: '이미 참여한 토론이에요.',
+  OWN_POST_REACTION: '내 글에는 반응할 수 없어요.',
+  POST_RATE_LIMITED: '글을 너무 자주 올렸어요. 1분 뒤에 다시 올려 주세요.',
+  ALREADY_REPORTED: '이미 신고한 글이에요.',
+  REPORT_INVALID: '신고 사유를 확인해 주세요.',
+  REPORT_TARGET_NOT_FOUND: '신고할 글을 찾을 수 없어요.',
+  NOT_POST_AUTHOR: '내가 쓴 글만 바꿀 수 있어요.',
+  POST_NOT_FOUND: '글을 찾을 수 없어요.',
+  DEBATE_NOT_FOUND: '토론을 찾을 수 없어요.',
+  INSUFFICIENT_COINS: '코인이 부족해요.',
+  REFERENCE_LIMIT_EXCEEDED: '근거 링크는 3개까지 넣을 수 있어요.',
+  TITLE_INVALID: '제목을 확인해 주세요.',
+  REASON_INVALID: '사유는 1~255자로 적어 주세요.',
+  INTEREST_LIMIT_EXCEEDED: '관심 주제는 5개까지 고를 수 있어요.',
+  RESULT_NOT_READY: '아직 결과를 볼 수 없어요.',
+  ACCOUNT_UNAVAILABLE: '사용할 수 없는 계정이에요.',
+  OAUTH_AUTHENTICATION_FAILED: '카카오 로그인을 확인하지 못했어요. 다시 시도해 주세요.',
+  FORBIDDEN: '이 작업을 할 수 없는 계정이에요.',
+  CURSOR_INVALID: '목록을 다시 불러와 주세요.',
+  URL_INVALID: '열 수 있는 링크 주소를 넣어 주세요.',
+  REFERENCE_HAS_REPORTS: '신고가 접수된 링크는 삭제할 수 없어요.',
+  REFERENCE_NOT_FOUND: '링크를 찾을 수 없어요.',
+  REFERENCE_UNSAFE: '안전하지 않은 링크로 확인됐어요.',
+  REFERENCE_CHECK_PENDING: '아직 안전한 링크인지 확인 중이에요.',
+};
+export function koreanMessage(code: string, message: string, details?: unknown): string {
+  if (/[가-힣]/.test(message)) return message;
+  if (code === 'POST_RATE_LIMITED' && (details as { reason?: string } | undefined)?.reason === 'DUPLICATE') return '같은 내용을 방금 올렸어요. 10분 뒤에 다시 올릴 수 있어요.';
+  return KO_MESSAGES[code] ?? message;
+}
+
 function isErrorBody(value: unknown): value is ApiErrorBody {
   if (!value || typeof value !== 'object' || !('error' in value)) return false;
   const error = value.error;
@@ -73,7 +108,7 @@ export async function apiRequest<T>(path: string, options: Options): Promise<T> 
     throw new ApiError(response.status, 'INVALID_RESPONSE', '서버 응답 형식이 올바르지 않습니다.');
   }
   if (!response.ok) {
-    if (isErrorBody(payload)) throw new ApiError(response.status, payload.error.code, payload.error.message, payload.error.details);
+    if (isErrorBody(payload)) throw new ApiError(response.status, payload.error.code, koreanMessage(payload.error.code, payload.error.message, payload.error.details), payload.error.details);
     throw new ApiError(response.status, 'REQUEST_FAILED', '요청을 처리하지 못했습니다.');
   }
   return payload as T;

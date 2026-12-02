@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+<radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E0A92A" stop-opacity=".75"/><stop offset=".55" stop-color="#9C7420" stop-opacity=".28"/><stop offset="1" stop-color="#161A35" stop-opacity="0"/></radialGradient>
+<radialGradient id="bulb" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#FFEB7A"/><stop offset="1" stop-color="#F4B41F"/></radialGradient>
+</defs><rect width="1024" height="1024" rx="230.4" fill="#161A35"/><circle cx="512.0" cy="737.28" r="368.64" fill="url(#glow)"/>
+<polygon points="220.16,209.92 317.44,209.92 242.3466666666667,481.28 107.52,481.28" fill="#D63A2E"/>
+<circle cx="174.93333333333334" cy="481.28" r="67.41333333333336" fill="#D63A2E"/>
+<polygon points="317.44,209.92 414.72,209.92 377.17333333333335,481.28 242.3466666666667,481.28" fill="#FDEFD6"/>
+<circle cx="309.76" cy="481.28" r="67.41333333333333" fill="#FDEFD6"/>
+<polygon points="414.72,209.92 512.0,209.92 512.0,481.28 377.17333333333335,481.28" fill="#D63A2E"/>
+<circle cx="444.5866666666667" cy="481.28" r="67.41333333333333" fill="#D63A2E"/>
+<polygon points="512.0,209.92 609.2800000000001,209.92 646.8266666666667,481.28 512.0,481.28" fill="#FDEFD6"/>
+<circle cx="579.4133333333334" cy="481.28" r="67.41333333333336" fill="#FDEFD6"/>
+<polygon points="609.2800000000001,209.92 706.5600000000001,209.92 781.6533333333333,481.28 646.8266666666667,481.28" fill="#D63A2E"/>
+<circle cx="714.24" cy="481.28" r="67.4133333333333" fill="#D63A2E"/>
+<polygon points="706.5600000000001,209.92 803.84,209.92 916.48,481.28 781.6533333333333,481.28" fill="#FDEFD6"/>
+<circle cx="849.0666666666666" cy="481.28" r="67.41333333333336" fill="#FDEFD6"/>
+<rect x="194.56" y="168.96" width="634.88" height="46.08" rx="23.04" fill="#8E2420"/>
+<rect x="503.296" y="481.28" width="17.408" height="163.84" fill="#8A8FA8"/>
+<rect x="473.088" y="626.688" width="77.824" height="51.2" rx="12.288" fill="#8A8FA8"/>
+<circle cx="512.0" cy="757.76" r="102.4" fill="url(#bulb)"/>
+<circle cx="479.232" cy="721.92" r="24.576" fill="#FFF6C9"/></svg>

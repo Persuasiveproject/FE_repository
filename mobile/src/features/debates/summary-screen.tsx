@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Page } from '@/components/page';
 import { ResourceContent } from '@/components/resource-content';
@@ -27,54 +27,56 @@ function itemsOf(text: string) {
   return lines.length ? lines : [text];
 }
 
-// 근거 의견 번호 버튼. 누르면 그 의견의 대화(반박 포함)로 이동한다.
-function Sources({ debateId, ids }: { debateId: string; ids: string[] }) {
-  return <View style={styles.sources}>
-    <Text style={styles.sourceText}>근거 의견</Text>
-    {ids.map((opinionId, index) => <Pressable key={opinionId} accessibilityRole="button" accessibilityLabel={`바탕이 된 의견 ${index + 1} 보기`}
-      onPress={() => router.navigate({ pathname: '/discussions/[id]/threads/[opinionId]', params: { id: debateId, opinionId } })}
-      style={({ pressed }) => [styles.source, pressed && styles.pressed]}>
-      <Text style={styles.sourceLink}>{index + 1}</Text>
-      <Icon name="right" size={12} color={AppColors.textSecondary} strokeWidth={2} />
-    </Pressable>)}
-  </View>;
-}
-
 export default function SummaryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { revision } = useSession();
   const loader = useCallback(() => withAuthRevision(revision, () => gateway.getSummary(id)), [id, revision]);
   const { resource, reload } = useFocusResource(loader);
   return <Page title="AI 요약">
-    <ResourceContent resource={resource} reload={reload}>{(summary) => <>
-      <View style={styles.lead}>
-        <Icon name="spark" size={18} strokeWidth={1.7} />
-        <Text style={styles.leadText}>AI가 정리한 양쪽 이야기</Text>
-      </View>
-      {summary.generatedAt && <Caption>{new Date(summary.generatedAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}에 공감 많이 받은 의견을 읽고 정리했어요.</Caption>}
-      {summary.sections.length === 0 && <Notice>아직 요약이 없어요.</Notice>}
-      {summary.sections.map((section) => {
-        const side = sideOf(section.title);
-        const tone = StanceColors[side];
-        const right = side === 'CON';
-        return <View key={section.title} style={styles.section}>
-          <View style={styles.sectionHead}>
-            <View style={[styles.dot, { backgroundColor: tone.text }]} />
-            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: tone.text }]}>{HEADING[side]}</Text>
-          </View>
-          {(section.items ?? itemsOf(section.text).map((text) => ({ text, opinionIds: [] as string[] }))).map((item, index) => <View key={index} style={styles.itemBlock}>
-            <View style={[styles.item, { backgroundColor: tone.tint }, right ? styles.itemRight : styles.itemLeft]}>
-              <Text style={styles.itemText}>{item.text}</Text>
-            </View>
-            {item.opinionIds.length > 0 && <Sources debateId={id} ids={item.opinionIds} />}
-          </View>)}
-          {!section.items && section.opinionIds.length > 0 && <Sources debateId={id} ids={section.opinionIds} />}
-        </View>;
-      })}
-      <AppButton label="요약 다시 불러오기" onPress={reload} />
-    </>}</ResourceContent>
+    <ResourceContent resource={resource} reload={reload}>{(summary) => <SummaryBody debateId={id} summary={summary} reload={reload} />}</ResourceContent>
   </Page>;
 }
+
+// 찬성 아래 반대가 이어 붙으면 반대를 보려고 찬성을 다 내려야 한다. 입장 탭으로 한쪽씩 보고, 근거는 말풍선 안 작은 링크로 넣어 세로 길이를 줄인다.
+function SummaryBody({ debateId, summary, reload }: { debateId: string; summary: Awaited<ReturnType<typeof gateway.getSummary>>; reload: () => void }) {
+  const sections = summary.sections.map((section) => ({ side: sideOf(section.title),
+    items: section.items ?? itemsOf(section.text).map((text, index, all) => ({ text, opinionIds: index === all.length - 1 ? section.opinionIds : [] as string[] })) }));
+  const [side, setSide] = useState<Stance>(sections[0]?.side ?? 'PRO');
+  const current = sections.find((section) => section.side === side) ?? sections[0];
+  const tone = StanceColors[current?.side ?? 'PRO'];
+  return <>
+    <View style={styles.lead}>
+      <Icon name="spark" size={18} strokeWidth={1.7} />
+      <Text style={styles.leadText}>AI가 정리한 양쪽 이야기</Text>
+    </View>
+    {summary.generatedAt && <Caption>{new Date(summary.generatedAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}에 정리</Caption>}
+    {sections.length === 0 && <Notice>아직 요약이 없어요.</Notice>}
+    {sections.length > 1 && <View accessibilityRole="tablist" style={styles.tabs}>
+      {sections.map((section) => { const on = section.side === current?.side; const color = StanceColors[section.side];
+        return <Pressable key={section.side} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setSide(section.side)}
+          style={[styles.tab, on && { backgroundColor: color.tint, borderColor: color.text }]}>
+          <Text style={[styles.tabText, { color: on ? color.text : AppColors.textSecondary }]}>{STANCE_SHORT[section.side]} {section.items.length}</Text>
+        </Pressable>; })}
+    </View>}
+    {current && <View style={styles.section}>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: tone.text }]}>{HEADING[current.side]}</Text>
+      {current.items.map((item, index) => <View key={index} style={[styles.item, { backgroundColor: tone.tint }, current.side === 'CON' ? styles.itemRight : styles.itemLeft]}>
+        <Text style={styles.itemText}>{item.text}</Text>
+        {item.opinionIds.length > 0 && <View style={styles.sources}>
+          {item.opinionIds.map((opinionId, at) => <Pressable key={opinionId} accessibilityRole="link" accessibilityLabel={`바탕이 된 의견 ${at + 1} 보기`} hitSlop={6}
+            onPress={() => router.navigate({ pathname: '/discussions/[id]/threads/[opinionId]', params: { id: debateId, opinionId } })}
+            style={({ pressed }) => [styles.source, pressed && styles.pressed]}>
+            <Text style={[styles.sourceLink, { color: tone.text }]}>근거 {at + 1}</Text>
+            <Icon name="right" size={12} color={tone.text} strokeWidth={2} />
+          </Pressable>)}
+        </View>}
+      </View>)}
+    </View>}
+    <AppButton label="요약 다시 불러오기" onPress={reload} />
+  </>;
+}
+
+const STANCE_SHORT: Record<Stance, string> = { PRO: '찬성', CON: '반대', NEUTRAL: '유보' };
 
 const styles = StyleSheet.create({
   lead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -88,8 +90,11 @@ const styles = StyleSheet.create({
   itemLeft: { borderTopLeftRadius: 4 },
   itemRight: { borderTopRightRadius: 4 },
   itemText: { ...AppTypography.body, fontWeight: '500', lineHeight: 24, color: AppColors.text },
-  sources: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: AppSpacing.xs },
-  source: { flexDirection: 'row', alignItems: 'center', gap: 1, minHeight: 32, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: AppColors.border },
+  tabs: { flexDirection: 'row', gap: AppSpacing.sm },
+  tab: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1.5, borderColor: AppColors.border, alignItems: 'center', justifyContent: 'center' },
+  tabText: { ...AppTypography.label, fontWeight: '800' },
+  sources: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: AppSpacing.sm, marginTop: 8 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 1, minHeight: 28 },
   sourceLink: { ...AppTypography.caption, fontWeight: '700', color: AppColors.text },
   sourceText: { ...AppTypography.caption, fontWeight: '500', color: AppColors.textSecondary },
   note: { ...AppTypography.caption, color: AppColors.textFaint },

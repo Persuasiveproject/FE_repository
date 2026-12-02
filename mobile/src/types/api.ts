@@ -20,7 +20,9 @@ export type JoinedDebatesQuery = { status?: 'OPEN' | 'CLOSED'; cursor?: string }
 export type JoinedDebatesResponse = { data: { debates: JoinedDebateDto[] }; meta: { nextCursor: string | null } };
 
 // 공개 목록 #15도 같은 DebateListItem DTO를 사용합니다. 화면용 Discussion과는 다릅니다.
-export type PublicDebateDto = JoinedDebateDto & { kind: 'QUICK' | 'ENDLESS' };
+// todayParticipantCount·topOpinions: 홈·공개 목록이 함께 줄 때만 있다(옛 서버는 없음).
+export type TopOpinionDto = { postId: string; content: string; upvoteCount: number };
+export type PublicDebateDto = JoinedDebateDto & { kind: 'QUICK' | 'ENDLESS'; todayParticipantCount?: number; topOpinions?: { PRO: TopOpinionDto | null; CON: TopOpinionDto | null } };
 export type PublicDebatesQuery = { query?: string; categoryId?: string; status?: 'OPEN' | 'CLOSED'; kind?: 'QUICK' | 'ENDLESS'; cursor?: string };
 export type PublicDebatesResponse = { data: { debates: PublicDebateDto[] }; meta: { nextCursor: string | null } };
 export type CategoryDto = { id: string; name: string; sortOrder: number };
@@ -37,9 +39,10 @@ export type PublicDetailDto = {
 };
 export type PublicPostDto = {
   postId: string; debateId: string; parentId: string | null; rootId: string | null;
-  stanceAtWrite: 'PRO' | 'CON' | 'NEUTRAL'; status: 'VISIBLE'; anonymousNo: number;
+  stanceAtWrite: 'PRO' | 'CON' | 'NEUTRAL'; status: 'VISIBLE' | 'FILTERED' | 'DELETED'; anonymousNo: number;
   content: string; createdAt: string; updatedAt: string;
   upvoteCount: number; downvoteCount: number; persuasionCount: number; replyCount: number;
+  references: import('./core').OpinionReference[];
 };
 export type PublicPostQuery = { stance?: 'PRO' | 'CON' | 'NEUTRAL'; sort?: 'latest' | 'upvotes' | 'persuasion'; cursor?: string };
 export type PublicPostPage = { items: PublicPostDto[]; nextCursor: string | null };

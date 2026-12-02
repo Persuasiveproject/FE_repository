@@ -1,17 +1,38 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { CategoryChip } from '@/components/ui/category-chip';
+import { Icon } from '@/components/ui/icon';
+import { AppColors, AppSpacing, AppTypography, StanceColors } from '@/constants/theme';
 import { Page } from '@/components/page';
 import { RequireSession } from '@/components/require-session';
 import { ResourceContent } from '@/components/resource-content';
 import { AppButton } from '@/components/ui/app-button';
 import { Body, Caption, ErrorNotice, Heading, Notice, Panel } from '@/components/ui/content-blocks';
-import { ChoiceGroup } from '@/features/core/choice-group';
-import { isClosed, STANCES, STANCE_LABEL } from '@/features/core/rules';
+import { isClosed, STANCE_LABEL } from '@/features/core/rules';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { useMutation } from '@/hooks/use-mutation';
 import { useSession } from '@/features/session/session-provider';
 import { dataSource, gateway } from '@/services/gateway';
 import type { Debate, Opinion, Stance } from '@/types/core';
+
+// 찬성·반대는 앱 전체에서 쓰는 색의 큰 카드로, 유보는 그 아래 작은 선택지로. 고르면 색이 채워진다.
+function StancePicker({ value, onChange, disabled }: { value: Stance | ''; onChange: (value: Stance) => void; disabled?: boolean }) {
+  return <View accessibilityRole="radiogroup" style={styles.picker}>
+    <View style={styles.pair}>
+      {(['PRO', 'CON'] as const).map((side) => { const on = value === side; const color = StanceColors[side];
+        return <Pressable key={side} accessibilityRole="radio" accessibilityState={{ selected: on, disabled }} disabled={disabled} onPress={() => onChange(side)}
+          style={({ pressed }) => [styles.side, { borderColor: color.text, backgroundColor: on ? color.text : color.tint }, pressed && !on && styles.pressed]}>
+          <Text style={[styles.sideLabel, { color: on ? AppColors.onPrimary : color.text }]}>{STANCE_LABEL[side]}</Text>
+          {on && <Icon name="check" size={22} color="#FFFFFF" strokeWidth={2.6} />}
+        </Pressable>; })}
+    </View>
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected: value === 'NEUTRAL', disabled }} disabled={disabled} onPress={() => onChange('NEUTRAL')}
+      style={({ pressed }) => [styles.neutral, value === 'NEUTRAL' && styles.neutralOn, pressed && styles.pressed]}>
+      <Text style={[styles.neutralText, value === 'NEUTRAL' && styles.neutralTextOn]}>아직 모르겠어요 · 유보</Text>
+    </Pressable>
+  </View>;
+}
 
 export default function StanceScreen({ mode }: { mode: 'join' | 'change' }) {
   const { revision } = useSession();
@@ -42,7 +63,11 @@ function StanceForm({ debate, opinions, mode, selectedOpinionId, reload }: { deb
   if (mode === 'change' && !debate.membership) return <><Notice>먼저 토론에 참여해 주세요.</Notice><AppButton label="입장 선택" onPress={() => router.replace({ pathname: '/discussions/[id]/join', params: { id: debate.id } })} /></>;
   if (mode === 'join' && debate.membership) return <><Notice>이미 참여 중입니다.</Notice><AppButton label="토론 보기" onPress={openRoom} /></>;
   return <>
-    <Heading>{debate.title}</Heading><Body>{debate.description}</Body>
+    <View style={styles.head}>
+      <View style={styles.headMeta}><CategoryChip name={debate.category} size="md" /><Text style={styles.headKind}>{debate.type === 'ENDLESS' ? '끝장토론' : '간단토론'} · 손님 {debate.participants}명</Text></View>
+      <Text accessibilityRole="header" style={styles.headTitle}>{debate.title}</Text>
+      {!!debate.description && <Text numberOfLines={3} style={styles.headBody}>{debate.description}</Text>}
+    </View>
     {mode === 'change' && <>
       <Caption>최초 입장 · {debate.membership ? STANCE_LABEL[debate.membership.initialStance] : ''}</Caption>
       <Heading>어떤 의견이 생각을 바꿨나요?</Heading>
@@ -52,8 +77,8 @@ function StanceForm({ debate, opinions, mode, selectedOpinionId, reload }: { deb
         <AppButton label="이 의견 선택" selected={source === item.id} onPress={() => setSource(item.id)} />
       </Panel>)}
     </>}
-    <Heading>나의 입장을 골라주세요</Heading>
-    <ChoiceGroup options={STANCES.map((value) => ({ value, label: STANCE_LABEL[value] }))} value={stance} onChange={setStance} disabled={mutation.pending} />
+    <Heading>{mode === 'join' ? '어느 쪽에 서 볼까요?' : '지금 어느 쪽인가요?'}</Heading>
+    <StancePicker value={stance} onChange={setStance} disabled={mutation.pending} />
     <ErrorNotice message={mutation.error} />
     <AppButton label={mode === 'join' ? '이 입장으로 참여하기' : '입장 변경'} variant="primary" loading={mutation.pending}
       disabled={!stance || (mode === 'change' && stance === debate.membership?.currentStance)}
@@ -61,3 +86,20 @@ function StanceForm({ debate, opinions, mode, selectedOpinionId, reload }: { deb
     {!!mutation.error && <AppButton label="최신 상태 다시 불러오기" onPress={reload} />}
   </>;
 }
+
+const styles = StyleSheet.create({
+  head: { gap: AppSpacing.sm },
+  headMeta: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.sm },
+  headKind: { ...AppTypography.caption, color: AppColors.textSecondary },
+  headTitle: { ...AppTypography.title, fontSize: 22, lineHeight: 30, color: AppColors.text },
+  headBody: { ...AppTypography.body, color: AppColors.textSecondary },
+  picker: { gap: AppSpacing.sm },
+  pair: { flexDirection: 'row', gap: AppSpacing.sm },
+  side: { flex: 1, minHeight: 120, borderRadius: 22, borderWidth: 2, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  sideLabel: { fontSize: 26, lineHeight: 32, fontWeight: '900' },
+  neutral: { minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: AppColors.soft },
+  neutralOn: { backgroundColor: AppColors.primary },
+  neutralText: { ...AppTypography.label, fontSize: 15, color: AppColors.textSecondary },
+  neutralTextOn: { color: AppColors.onPrimary, fontWeight: '800' },
+  pressed: { opacity: 0.75 },
+});

@@ -29,8 +29,8 @@ export function QuickDebateCard({ discussion, now }: { discussion: Discussion; n
   return <Pressable accessibilityRole="button" accessibilityLabel={`${discussion.title}, ${left}분 남음`} onPress={() => open(discussion)}
     style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
     <View style={[styles.timer, urgent && styles.timerUrgent]}>
-      <Text style={[styles.timerValue, urgent && styles.timerValueUrgent]}>{left}</Text>
-      <Text style={[styles.timerUnit, urgent && styles.timerValueUrgent]}>분 남음</Text>
+      <Text style={[styles.timerValue, urgent && styles.timerValueUrgent]}>{left >= 60 ? Math.floor(left / 60) : left}</Text>
+      <Text style={[styles.timerUnit, urgent && styles.timerValueUrgent]}>{left >= 60 ? '시간 남음' : '분 남음'}</Text>
     </View>
     <View style={styles.body}>
       <Text numberOfLines={2} style={styles.title}>{discussion.title}</Text>
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   list: { gap: AppSpacing.sm },
   card: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.md, paddingVertical: AppSpacing.md, borderBottomWidth: 1, borderBottomColor: AppColors.border },
   timer: { width: 58, height: 58, borderRadius: 16, backgroundColor: AppColors.soft, alignItems: 'center', justifyContent: 'center' },
-  timerUrgent: { backgroundColor: '#FDECEA' },
+  timerUrgent: { backgroundColor: AppColors.dangerSoft },
   timerValue: { fontSize: 22, lineHeight: 26, fontWeight: '800', color: AppColors.text },
   timerUnit: { fontSize: 11, lineHeight: 14, fontWeight: '600', color: AppColors.textSecondary },
   timerValueUrgent: { color: AppColors.danger },

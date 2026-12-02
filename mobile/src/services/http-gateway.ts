@@ -6,9 +6,29 @@ import { parseMembership, parseProfile, parseResults, stance, toDebate, toOpinio
 import { getPublicCategories, getPublicDebates, parsePublicDebates, toDiscussion } from './public-api.ts';
 import { getPublicDetail, getPublicIssues, getPublicPosts, getPublicSummary, getPublicThread, getRecentPublicPost, parseCoach } from './public-debate-api.ts';
 import { fetchDraft, patchDraft, type DraftDto } from './remaining-api.ts';
-import type { AuthResult, AuthTerm, CreateDebateInput, Profile, SavedDraft } from '../types/core';
+import type { AuthResult, AuthTerm, CreateDebateInput, Demographic, Profile, SavedDraft } from '../types/core';
+import { bookmarks } from './bookmarks.ts';
 import { opinionReactions } from './opinion-reactions.ts';
 
+function toMyPost(value: unknown) {
+  const post = record(value);
+  return { id: id(post.postId), debateId: id(post.debateId), parentId: post.parentId === null ? null : id(post.parentId),
+    stance: stance(post.stanceAtWrite), content: string(post.content), createdAt: timestamp(post.createdAt),
+    upvotes: count(post.upvoteCount), replyCount: count(post.replyCount), hidden: post.status !== 'VISIBLE',
+    anonymousNo: typeof post.anonymousNo === 'number' && post.anonymousNo > 0 ? post.anonymousNo : null };
+}
+const GENDERS = ['M', 'F', 'OTHER'] as const;
+function parseDemographic(value: unknown): Demographic {
+  const data = record(value);
+  const gender = data.gender === null ? null : GENDERS.find((item) => item === data.gender);
+  if (gender === undefined || typeof data.statisticsConsent !== 'boolean') invalidResponse();
+  const birthYear = data.birthYear === null ? null : count(data.birthYear);
+  const region = data.region === null ? null : string(data.region);
+  return { gender, birthYear, region, statisticsConsent: data.statisticsConsent };
+}
+const CREDIT_LABELS: Record<string, string> = {
+  SIGNUP_BONUS: '가입 축하', PERSUASION_REWARD: '내 의견이 영업에 성공', REWARD: '토론 보상', REPORT_PENALTY: '신고 처리로 감점',
+};
 const COIN_LABELS: Record<string, string> = {
   PURCHASE: '코인 구매', AD_REWARD: '광고 보상', DEBATE_CREATE: '토론 개설', REWARD: '토론 보상',
   SIGNUP_BONUS: '가입 축하 코인', ADMIN_GRANT: '운영자 지급', REFUND: '환불',
@@ -96,7 +116,12 @@ export function createHttpGateway(): AppGateway {
     async getSession() {
       if (!getBasicSession()) return null;
       const revision = getAuthRevision();
-      const next = parseProfile(await apiRequest<unknown>('/v1/me', { auth: 'required' }), profile?.coins ?? null);
+      // 코인은 /v1/me에 없다. 지갑을 같이 읽어 마이 화면에 바로 보이게 한다(실패해도 프로필은 연다).
+      const [me, coins] = await Promise.all([
+        apiRequest<unknown>('/v1/me', { auth: 'required' }),
+        apiRequest<unknown>('/v1/me/wallet', { auth: 'required' }).then((wallet) => count(record(record(wallet).data).coinBalance), () => profile?.coins ?? null),
+      ]);
+      const next = parseProfile(me, coins);
       ensureRevision(revision);
       profile = next; return next;
     },
@@ -126,6 +151,15 @@ export function createHttpGateway(): AppGateway {
       await apiRequest<unknown>('/v1/me/interests', { auth: 'required', method: 'PUT', body: { categoryIds: ids } });
       ensureRevision(revision);
       return await gateway.getSession() ?? invalidResponse();
+    },
+    async withdrawStatisticsConsent() {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>('/v1/me/demographic/consent', { auth: 'required', method: 'DELETE' });
+      ensureRevision(revision);
+    },
+    async deleteAccount() {
+      await apiRequest<unknown>('/v1/me', { auth: 'required', method: 'DELETE' });
+      clearBasicAuth(); profile = null;
     },
     async signOut() {
       // 토큰 로그인은 서버에서도 무효로 한다. 실패해도(만료·오프라인) 이 기기에서는 로그아웃한다.
@@ -263,7 +297,7 @@ export function createHttpGateway(): AppGateway {
     },
     async postOpinion(input, requestId) {
       const response = record(await apiRequest<unknown>(`/v1/debates/${id(input.debateId)}/posts`, { auth: 'required', method: 'POST', idempotencyKey: key(JSON.stringify(['post', requestId])),
-        body: { content: input.content.trim(), ...(input.parentId ? { parentId: id(input.parentId) } : {}), references: [] } }));
+        body: { content: input.content.trim(), ...(input.parentId ? { parentId: id(input.parentId) } : {}), references: (input.references ?? []).map((url) => ({ url })) } }));
       const data = record(response.data);
       if (data.status !== 'VISIBLE') invalidResponse();
       // 생성 응답에는 본문/작성자/표수가 없습니다. 생성 ID로만 이동하고 목록에서 다시 조회합니다.
@@ -305,6 +339,120 @@ export function createHttpGateway(): AppGateway {
       }
     },
     getSummary: getPublicSummary, getIssues: getPublicIssues,
+    async reportOpinion(opinionId, reason) {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>('/v1/reports', { auth: 'required', method: 'POST', body: { targetType: 'OPINION', targetId: opinionId, reason } });
+      ensureRevision(revision);
+    },
+    async deletePost(postId) {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>(`/v1/posts/${id(postId)}`, { auth: 'required', method: 'DELETE' });
+      ensureRevision(revision);
+    },
+    async challengeReference(referenceId, reason) {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>(`/v1/references/${id(referenceId)}/challenges`, { auth: 'required', method: 'POST', body: { reason } });
+      ensureRevision(revision);
+    },
+    async saveReference(postId, url, referenceId) {
+      const revision = getAuthRevision();
+      const body = await apiRequest<unknown>(`/v1/posts/${id(postId)}/references`, { auth: 'required', method: 'POST',
+        body: { url, ...(referenceId ? { referenceId: id(referenceId) } : {}) } });
+      ensureRevision(revision);
+      const data = record(record(body).data);
+      const status = string(data.status);
+      if (status !== 'PENDING' && status !== 'SAFE' && status !== 'UNSAFE') invalidResponse();
+      return { id: id(data.referenceId), status, url: status === 'SAFE' ? url : null };
+    },
+    async deleteReference(referenceId) {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>(`/v1/references/${id(referenceId)}`, { auth: 'required', method: 'DELETE' });
+      ensureRevision(revision);
+    },
+    async setBookmark(postId, on) {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>(`/v1/posts/${id(postId)}/bookmark`, { auth: 'required', method: on ? 'PUT' : 'DELETE' });
+      ensureRevision(revision);
+      bookmarks.set(postId, on);
+    },
+    async listBookmarks() {
+      const revision = getAuthRevision();
+      const body = await apiRequest<unknown>('/v1/me/bookmarks', { auth: 'required' });
+      ensureRevision(revision);
+      const posts = record(record(body).data).posts;
+      if (!Array.isArray(posts)) invalidResponse();
+      const items = posts.map(toMyPost);
+      bookmarks.replace(items.map((item) => item.id));
+      return items;
+    },
+    async markNotificationRead(notificationId) {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>(`/v1/me/notifications/${id(notificationId)}`, { auth: 'required', method: 'PATCH', body: { isRead: true } });
+      ensureRevision(revision);
+    },
+    async markAllNotificationsRead() {
+      const revision = getAuthRevision();
+      await apiRequest<unknown>('/v1/me/notifications/read-all', { auth: 'required', method: 'POST' });
+      ensureRevision(revision);
+    },
+    async listBadges() {
+      const revision = getAuthRevision();
+      const body = await apiRequest<unknown>('/v1/me/badges', { auth: 'required' });
+      ensureRevision(revision);
+      const badges = record(record(body).data).badges;
+      if (!Array.isArray(badges)) invalidResponse();
+      return badges.map((value) => { const badge = record(value);
+        if (typeof badge.isRepresentative !== 'boolean') invalidResponse();
+        return { id: id(badge.id), name: string(badge.name), iconUrl: typeof badge.iconUrl === 'string' && badge.iconUrl ? badge.iconUrl : null,
+          acquiredAt: timestamp(badge.acquiredAt), representative: badge.isRepresentative }; });
+    },
+    async getTrend(debateId) {
+      const body = await apiRequest<unknown>(`/v1/debates/${id(debateId)}/trend`, { auth: 'public' });
+      const points = record(record(body).data).points;
+      if (!Array.isArray(points)) invalidResponse();
+      return points.map((value) => { const point = record(value); return { at: timestamp(point.recordedAt), joined: count(point.total) }; });
+    },
+    async findSimilarDebates(title) {
+      const body = await apiRequest<unknown>(`/v1/debates/similar?${new URLSearchParams({ title: title.trim() })}`, { auth: 'required' });
+      const debates = record(record(body).data).debates;
+      if (!Array.isArray(debates)) invalidResponse();
+      return debates.map((value) => { const debate = record(value);
+        if (debate.status !== 'OPEN' && debate.status !== 'CLOSED') invalidResponse();
+        return { id: id(debate.id), title: string(debate.title), participants: count(debate.participantCount), status: debate.status }; });
+    },
+    async getDemographic() {
+      const revision = getAuthRevision();
+      const body = await apiRequest<unknown>('/v1/me', { auth: 'required' });
+      ensureRevision(revision);
+      return parseDemographic(record(record(body).data).demographic);
+    },
+    async saveDemographic(input) {
+      const revision = getAuthRevision();
+      const body = await apiRequest<unknown>('/v1/me/demographic', { auth: 'required', method: 'PUT', body: input });
+      ensureRevision(revision);
+      return parseDemographic(record(record(body).data).demographic);
+    },
+    async listMyPosts() {
+      const revision = getAuthRevision();
+      const body = await apiRequest<unknown>('/v1/me/posts', { auth: 'required' });
+      ensureRevision(revision);
+      const posts = record(record(body).data).posts;
+      if (!Array.isArray(posts)) invalidResponse();
+      return posts.map(toMyPost);
+    },
+    async getCreditHistory() {
+      const revision = getAuthRevision();
+      const body = await apiRequest<unknown>('/v1/me/credits/history', { auth: 'required' });
+      ensureRevision(revision);
+      const entries = record(record(body).data).histories;
+      if (!Array.isArray(entries)) invalidResponse();
+      return entries.map((value) => {
+        const entry = record(value);
+        const amount = Number(string(entry.amount));
+        if (!Number.isFinite(amount)) invalidResponse();
+        return { id: id(entry.id), label: CREDIT_LABELS[string(entry.reason)] ?? '크레딧 변동', amount, createdAt: timestamp(entry.createdAt) };
+      });
+    },
     async getWallet() {
       const revision = getAuthRevision();
       const [wallet, history] = await Promise.all([
