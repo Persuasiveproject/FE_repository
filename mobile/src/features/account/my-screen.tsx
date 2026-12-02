@@ -46,6 +46,7 @@ export default function MyScreen() {
       <MenuRow label="크레딧과 배지" onPress={() => router.navigate('/account/credits')} />
       <MenuRow label="코인 사용 내역" disabled={dataSource === 'api'} onPress={() => router.navigate('/account/coins')} />
       {dataSource === 'api' && <>
+        <MenuRow label="그룹 토론 참여 현황" onPress={() => router.navigate('/account/group-participation')} />
         <MenuRow label="알림" onPress={() => router.navigate('/account/notifications')} />
         <MenuRow label="저장한 초안" onPress={() => router.navigate('/discussions/drafts')} />
       </>}
