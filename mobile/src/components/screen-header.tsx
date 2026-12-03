@@ -37,7 +37,8 @@ export function ScreenHeader({ title, back = false, brand = false, right, extra 
   );
 }
 const styles = StyleSheet.create({
-  header: { backgroundColor: AppColors.surface, paddingHorizontal: AppSpacing.lg, minHeight: 52,
+  // 머리와 본문 바탕을 같은 색으로 둬서 가운데 상자처럼 보이지 않게 한다.
+  header: { backgroundColor: AppColors.background, paddingHorizontal: AppSpacing.lg, minHeight: 52,
     flexDirection: 'row', alignItems: 'center', gap: AppSpacing.sm },
   title: { ...AppTypography.display, color: AppColors.text, flex: 1, paddingHorizontal: AppSpacing.xs },
   centered: { ...AppTypography.label, fontSize: 17, fontWeight: '700', textAlign: 'center' },

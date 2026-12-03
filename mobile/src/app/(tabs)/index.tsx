@@ -254,7 +254,9 @@ export default function HomeScreen() {
   const first = data?.popular[0];
 
   // PC(가로 태블릿 포함): 토스증권 구성. 위쪽 가로 메뉴는 AppShell이 그린다.
-  if (wide) return <SafeAreaView style={styles.wideSafe} edges={['left', 'right']}>
+  // 웹은 위쪽 메뉴(TopNav)가 머리 역할을 한다. 앱(가로 태블릿)은 로고·알림·검색 머리를 그대로 둔다.
+  if (wide) return <SafeAreaView style={styles.wideSafe} edges={Platform.OS === 'web' ? ['left', 'right'] : ['top', 'left', 'right']}>
+    {Platform.OS !== 'web' && <ScreenHeader title="영업중" brand right={search} />}
     {data ? <PcHome popular={data.popular} /> : <View style={styles.panel}>{states}</View>}
   </SafeAreaView>;
 
@@ -282,7 +284,21 @@ export default function HomeScreen() {
                 <View style={styles.sectionHead}><Text accessibilityRole="header" style={styles.heading}>더 많은 끝장토론</Text>{allLink}</View>
                 {data.popular.slice(CAROUSEL_MAX, CAROUSEL_MAX + 5).map((item, i) => <CompactDebateRow key={item.id} discussion={item} first={i === 0} />)}
               </View>}
-            </View> : <>
+            </View> : null}
+            {tablet && <>
+            {/* 간단토론은 관심 주제와 더 많은 끝장토론 사이에 작게 둔다. */}
+            {data.quick.length > 0 && <View style={styles.divider} />}
+            {data.quick.length > 0 && <View style={styles.quickStrip}>
+              <View style={styles.blockHead}>
+                <Text accessibilityRole="header" style={styles.headingSmall}>지금 열린 간단토론</Text>
+              </View>
+              <QuickDebateList items={showAllQuick ? data.quick : data.quick.slice(0, 2)} empty="compact" small />
+              {data.quick.length > 2 && <Pressable accessibilityRole="button" onPress={() => setShowAllQuick((v) => !v)} style={styles.quickMore}>
+                <Text style={styles.quickMoreText}>{showAllQuick ? '접기' : `간단토론 ${data.quick.length - 2}개 더 보기`}</Text>
+              </Pressable>}
+            </View>}
+            </>}
+            {!tablet && <>
             {data.recommended.length > 0 && <View style={styles.divider} />}
             {data.recommended.length > 0 && <View style={styles.sectionHead}>
               <Text accessibilityRole="header" style={styles.heading}>관심 주제에서 고른 토론</Text>

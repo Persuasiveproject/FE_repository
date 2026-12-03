@@ -7,6 +7,7 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { AppColors, AppSpacing, AppTypography } from '@/constants/theme';
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
+import { useTablet, useWide } from '@/hooks/use-wide';
 import { dataSource, gateway } from '@/services/gateway';
 import { getNotifications } from '@/services/remaining-api';
 
@@ -35,8 +36,13 @@ export default function MyScreen() {
   const unreadLoader = useCallback(async () => profile && dataSource === 'api' ? (await getNotifications({ unreadOnly: true })).unreadCount : 0, [profile, revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const { resource: unread } = useFocusResource(unreadLoader);
   const unreadCount = unread.status === 'success' ? unread.data : 0;
+  const tablet = useTablet();
+  const wide = useWide();
   const badge = profile?.badge && profile.badge !== '배지 없음' ? profile.badge : null;
-  return <Page title="마이" back={false} tab demo={false}><RequireSession>
+  // 태블릿·PC: 왼쪽에 프로필·크레딧·코인, 오른쪽에 메뉴를 나란히 둔다.
+  const twoCol = tablet || wide;
+  return <Page title="마이" back={false} tab demo={false}><RequireSession><View style={twoCol ? styles.cols : styles.stack}>
+    <View style={[styles.stack, twoCol && styles.colLeft]}>
     <View style={styles.profile}>
       <View style={styles.avatar}><Icon name="user" size={26} color={AppColors.text} /></View>
       <View style={styles.profileText}>
@@ -59,6 +65,8 @@ export default function MyScreen() {
         <Text style={styles.statLabel}>코인</Text><Text style={styles.statNumber}>{profile?.coins == null ? '-' : profile.coins.toLocaleString()}</Text>
       </Pressable>
     </View>
+    </View>
+    <View style={[styles.stack, twoCol && styles.colRight]}>
     <Group title="내 활동">
       <MenuRow icon="chat" label="참여한 토론" onPress={() => router.navigate('/joined')} />
       {!!gateway.listMyPosts && <MenuRow icon="reply" label="내가 쓴 글" onPress={() => router.navigate('/account/posts')} />}
@@ -73,10 +81,15 @@ export default function MyScreen() {
     <Group title="설정">
       <MenuRow icon="gear" label="설정" onPress={() => router.navigate('/account/settings')} />
     </Group>
-  </RequireSession></Page>;
+    </View>
+  </View></RequireSession></Page>;
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: AppSpacing.lg },
+  cols: { flexDirection: 'row', gap: AppSpacing.xl, alignItems: 'flex-start' },
+  colLeft: { flex: 2, minWidth: 0 },
+  colRight: { flex: 3, minWidth: 0 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.md },
   avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: AppColors.soft, alignItems: 'center', justifyContent: 'center' },
   profileText: { flex: 1, gap: 4 },
