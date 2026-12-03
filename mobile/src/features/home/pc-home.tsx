@@ -263,9 +263,10 @@ const styles = StyleSheet.create({
   spotMain: { flex: 1, minWidth: 0, gap: 12 },
   spotTitle: { ...AppTypography.display, color: AppColors.text },
   spotStats: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  spotChart: { width: 320 },
-  quotes: { flexDirection: 'row', gap: 12 },
-  quote: { flex: 1, minWidth: 0, gap: 4, padding: 14, borderRadius: 14 },
+  // 대표 의견 칸이 잘리지 않게 그래프는 좁게 둔다.
+  spotChart: { width: 240 },
+  quotes: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  quote: { flex: 1, minWidth: 180, gap: 4, padding: 14, borderRadius: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 },
   cell: { width: '50%', paddingHorizontal: 12, paddingVertical: 14, gap: 6, borderRadius: 12, borderBottomWidth: 1, borderBottomColor: AppColors.border },
   cellHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },

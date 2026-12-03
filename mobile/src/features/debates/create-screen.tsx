@@ -20,6 +20,7 @@ import { CONTENT_LIMITS, CREATE_CATEGORIES, LIMITS, validateDebate } from '@/fea
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { useMutation } from '@/hooks/use-mutation';
+import { useTablet, useWide } from '@/hooks/use-wide';
 import { withAuthRevision } from '@/services/basic-auth';
 import { dataSource, gateway } from '@/services/gateway';
 import { getPublicCategories } from '@/services/public-api';
@@ -32,6 +33,30 @@ import { SimilarDebates } from './similar-debates';
 type Stage = 'kind' | 'topic' | 'write' | 'preview';
 const FLOW: Record<CreateDebateInput['kind'], Stage[]> = { QUICK: ['kind', 'topic', 'preview'], ENDLESS: ['kind', 'topic', 'write', 'preview'] };
 // 종류 고르기 카드에 쓰는 내용. 숫자는 CONTENT_LIMITS·FLOW와 같다.
+const FLOW_STEPS = [
+  ['주제와 질문', '어떤 주제에서 무엇을 물을지 정해요'],
+  ['설명', '배경과 쟁점을 1,000자까지 적어요'],
+  ['3일 동안 열림', '손님이 찬성·반대·유보를 고르고 의견을 남겨요'],
+  ['AI 요약', '양쪽 이야기와 쟁점을 정리해 보여 줘요'],
+  ['결과 통계', '문을 닫으면 입장 변화와 최종 선택을 보여 줘요'],
+] as const;
+
+function KindPreview() {
+  return <View style={styles.kindPreview}>
+    <Text style={styles.previewTitle}>끝장토론은 이렇게 흘러가요</Text>
+    {FLOW_STEPS.map(([name, text], index) => <View key={name} style={styles.step}>
+      <View style={styles.stepRail}>
+        <View style={styles.stepDot} />
+        {index < FLOW_STEPS.length - 1 && <View style={styles.stepLine} />}
+      </View>
+      <View style={styles.stepText}>
+        <Text style={styles.kindStepName}>{name}</Text>
+        <Text style={styles.kindFactValue}>{text}</Text>
+      </View>
+    </View>)}
+  </View>;
+}
+
 const KIND_INFO = {
   QUICK: { lead: '가볍게 묻고 바로 결론을 보는 한 판', example: '오늘 점심은 학식이 나을까',
     facts: [['진행', '5~15분 중 고르기'], ['설명', '250자까지, 꼭 적기'], ['단계', '종류 → 주제와 질문 → 미리보기']] },
@@ -64,6 +89,10 @@ function ServerCreateForm({ draftId, initialCategory }: { draftId?: string; init
 }
 
 function CreateForm({ categories = [...CREATE_CATEGORIES], initialDraft, initialCategory }: { categories?: string[]; initialDraft?: SavedDraft; initialCategory?: string }) {
+  // 태블릿·PC: 왼쪽에 종류 카드, 오른쪽에 끝장토론이 어떻게 진행되는지 미리 보여 준다.
+  const tablet = useTablet();
+  const wide = useWide();
+  const roomy = tablet || wide;
   const [input, setInput] = useState<CreateDebateInput>(initialDraft?.input ?? {
     // 탐색에서 '이 주제로 토론 열기'로 들어오면 그 카테고리를 미리 고른다(목록에 있는 이름만).
     category: initialCategory && categories.includes(initialCategory) ? initialCategory : '', kind: 'QUICK', durationMinutes: 10, title: '', content: '' });
@@ -149,7 +178,8 @@ function CreateForm({ categories = [...CREATE_CATEGORIES], initialDraft, initial
 
     {stage === 'kind' && <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.sectionTitle}>어떤 토론을 열까요?</Text>
-      <View style={styles.kinds}>
+      <View style={roomy ? styles.kindRow : undefined}>
+      <View style={[styles.kinds, roomy && styles.flexOne]}>
         {/* 끝장토론을 위에 크게, 간단토론은 아래에 작게(2026-12-03 PM 요청). */}
         <PressScale accessibilityRole="button" accessibilityLabel="끝장토론" onPress={() => { haptic.select(); patch('kind', 'ENDLESS'); go('topic'); }}
           style={[styles.kind, styles.kindMain, input.kind === 'ENDLESS' && !!initialDraft && styles.kindOn]}>
@@ -173,6 +203,8 @@ function CreateForm({ categories = [...CREATE_CATEGORIES], initialDraft, initial
           </View>
           <Text style={styles.kindBigSmall}>5~15분</Text>
         </PressScale>
+      </View>
+      {roomy && <KindPreview />}
       </View>
     </View>}
 
@@ -293,6 +325,15 @@ const styles = StyleSheet.create({
   kindNameSmall: { ...AppTypography.label, fontWeight: '700', color: AppColors.text },
   kindBigSmall: { fontSize: 18, lineHeight: 24, fontWeight: '800', color: AppColors.textSecondary },
   flexOne: { flex: 1, gap: 2 },
+  kindRow: { flexDirection: 'row', gap: AppSpacing.lg, alignItems: 'flex-start' },
+  kindPreview: { flex: 1, padding: AppSpacing.xl, borderRadius: 18, borderWidth: 1, borderColor: AppColors.border, gap: AppSpacing.sm },
+  previewTitle: { ...AppTypography.label, fontWeight: '700', color: AppColors.text, paddingBottom: AppSpacing.sm },
+  step: { flexDirection: 'row', gap: AppSpacing.md },
+  stepRail: { width: 12, alignItems: 'center' },
+  stepDot: { width: 10, height: 10, borderRadius: 5, marginTop: 5, backgroundColor: AppColors.text },
+  stepLine: { flex: 1, width: 2, marginTop: 4, backgroundColor: AppColors.border },
+  stepText: { flex: 1, gap: 2, paddingBottom: AppSpacing.md },
+  kindStepName: { ...AppTypography.label, color: AppColors.text },
   kindHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   kindLead: { ...AppTypography.body, color: AppColors.text },
   kindFactRow: { flexDirection: 'row', gap: AppSpacing.md, paddingVertical: 2 },
