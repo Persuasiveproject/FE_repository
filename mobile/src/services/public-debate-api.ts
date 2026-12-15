@@ -1,10 +1,10 @@
 import { apiRequest, ApiError } from './api-client.ts';
-import { count, id, invalidResponse, nextCursor, nullableTime, record, routeId, string, timestamp } from './api-values.ts';
+import { count, id, groupIdentity, invalidResponse, nextCursor, nullableTime, record, resultVisibility, roomKind, routeId, string, timestamp } from './api-values.ts';
 import { getPublicCategories, parsePublicDebateItems, toDiscussion } from './public-api.ts';
 import type { PublicDetailDto, PublicHomeDto, PublicPostDto, PublicPostPage, PublicPostQuery } from '../types/api';
-import type { CoachResult, Issue, IssueMap, IssueSide, OpinionCardData, Summary } from '../types/core';
+import type { CoachResult, Issue, IssueMap, IssueSide, OpinionCardData, OpinionReference, SourceQuote, Summary, SummaryItem } from '../types/core';
 import type { HomeFeed } from '../types/discussion';
-import { parseMembership } from './http-models.ts';
+import { opinionAuthor, parseMembership } from './http-models.ts';
 import { getAuthRevision, subscribeBasicAuth } from './basic-auth.ts';
 import { nextPostRevision, rememberPostRead } from './post-observation.ts';
 
@@ -26,31 +26,52 @@ export function parsePublicDetail(value: unknown): PublicDetailDto {
   const data = record(record(value).data);
   const item = record(data.debate);
   const category = record(item.category);
-  if (item.kind !== 'QUICK' && item.kind !== 'ENDLESS') invalidResponse();
+  const kind = roomKind(item.kind);
+  const spaceId = item.spaceId === undefined || item.spaceId === null ? undefined : id(item.spaceId);
+  if (kind === 'CUSTOM' && !spaceId) invalidResponse();
   if (item.status !== 'OPEN' && item.status !== 'CLOSED') invalidResponse();
   const participants = count(item.participantCount);
   if (count(data.participantCount) !== participants) invalidResponse();
   return {
-    id: id(item.id), kind: item.kind, title: string(item.title), content: string(item.content), status: item.status,
+    id: id(item.id), kind, title: string(item.title), content: string(item.content), status: item.status,
     category: { id: id(category.id), name: string(category.name), sortOrder: count(category.sortOrder) },
     createdAt: timestamp(item.createdAt), startedAt: nullableTime(item.startedAt), endsAt: nullableTime(item.endsAt),
     closedAt: nullableTime(item.closedAt), canceledAt: nullableTime(item.canceledAt), participantCount: participants,
     durationMinutes: item.durationMinutes === null ? null : count(item.durationMinutes),
+    ...(spaceId ? { spaceId, identityMode: groupIdentity(item.identityMode), resultVisibility: resultVisibility(item.resultVisibility) } : {}),
     myParticipation: data.myParticipation === null ? null : parseMembership(data.myParticipation),
   };
 }
 
 function parsePost(value: unknown): PublicPostDto {
   const item = record(value);
-  if (!['PRO', 'CON', 'NEUTRAL'].includes(string(item.stanceAtWrite)) || item.status !== 'VISIBLE') invalidResponse();
-  const anonymousNo = count(item.anonymousNo);
-  if (anonymousNo === 0) invalidResponse();
+  if (!['PRO', 'CON', 'NEUTRAL'].includes(string(item.stanceAtWrite)) || !['VISIBLE', 'FILTERED', 'DELETED'].includes(string(item.status))) invalidResponse();
+  const realName = item.identityMode === 'REAL_NAME';
+  const anonymousNo = realName && item.anonymousNo === null ? null : count(item.anonymousNo);
+  if (anonymousNo === 0 || (realName && anonymousNo !== null)) invalidResponse();
+  const authorDisplayName = realName && item.authorDisplayName != null ? string(item.authorDisplayName).trim() : '';
+  if (realName && item.status === 'VISIBLE' && !authorDisplayName) invalidResponse();
+  if (item.isAuthor !== undefined && typeof item.isAuthor !== 'boolean') invalidResponse();
   return {
     postId: id(item.postId), debateId: id(item.debateId), parentId: item.parentId === null ? null : id(item.parentId),
     rootId: item.rootId === null ? null : id(item.rootId), stanceAtWrite: item.stanceAtWrite as PublicPostDto['stanceAtWrite'],
-    status: 'VISIBLE', anonymousNo, content: string(item.content), createdAt: timestamp(item.createdAt), updatedAt: timestamp(item.updatedAt),
+    status: item.status as PublicPostDto['status'], anonymousNo, ...(authorDisplayName && item.status === 'VISIBLE' ? { authorDisplayName } : {}),
+    ...(typeof item.isAuthor === 'boolean' ? { isAuthor: item.isAuthor } : {}), content: string(item.content), createdAt: timestamp(item.createdAt), updatedAt: timestamp(item.updatedAt),
     upvoteCount: count(item.upvoteCount), downvoteCount: count(item.downvoteCount), persuasionCount: count(item.persuasionCount), replyCount: count(item.replyCount),
+    references: parseReferences(item.references),
   };
+}
+export function parseReferences(value: unknown): OpinionReference[] {
+  // 이전 서버는 references를 주지 않는다.
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) invalidResponse();
+  return value.map((entry) => {
+    const ref = record(entry);
+    const status = string(ref.status);
+    if (status !== 'PENDING' && status !== 'SAFE' && status !== 'UNSAFE') invalidResponse();
+    const url = status === 'SAFE' && typeof ref.url === 'string' && /^https?:\/\//.test(ref.url) ? ref.url : null;
+    return { id: id(ref.referenceId), status, url };
+  });
 }
 export function parsePublicPosts(value: unknown, debateId: string, parentId?: string): PublicPostPage {
   const envelope = record(value);
@@ -80,8 +101,9 @@ export function getRecentPublicPost(debateId: string, postId: string): PublicPos
 }
 export function toOpinionCard(item: PublicPostDto): OpinionCardData {
   return {
-    id: item.postId, authorName: `익명 ${item.anonymousNo}`, stance: item.stanceAtWrite, content: item.content,
+    id: item.postId, authorName: opinionAuthor(item), ...(item.authorDisplayName ? { namedAuthor: true } : {}), stance: item.stanceAtWrite, content: item.content,
     createdAt: item.createdAt, upvotes: item.upvoteCount, downvotes: item.downvoteCount, replyCount: item.replyCount,
+    ...(item.status === 'VISIBLE' ? { references: item.references } : { hidden: item.status }),
   };
 }
 function readError(error: unknown): never {
@@ -109,7 +131,7 @@ export async function getPublicPosts(debateId: string, query: PublicPostQuery = 
   if (query.stance) search.set('stance', query.stance);
   if (query.cursor) search.set('cursor', query.cursor);
   try {
-    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/debates/${key}/posts?${search}`, { auth: 'public', signal }), key);
+    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/debates/${key}/posts?${search}`, { auth: 'optional', signal }), key);
     rememberPosts(page.items, readRevision); return page;
   } catch (error) { return readError(error); }
 }
@@ -119,7 +141,7 @@ export async function getPublicThread(debateId: string, parentId: string, cursor
   const search = new URLSearchParams();
   if (cursor) search.set('cursor', cursor);
   try {
-    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/posts/${parent}/thread${search.size ? `?${search}` : ''}`, { auth: 'public', signal }), debate, parent);
+    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/posts/${parent}/thread${search.size ? `?${search}` : ''}`, { auth: 'optional', signal }), debate, parent);
     rememberPosts(page.items, readRevision); return page;
   } catch (error) { return readError(error); }
 }
@@ -133,7 +155,7 @@ const summaryTitles = { PRO: '찬성 핵심 근거', CON: '반대 핵심 근거'
 export function parsePublicSummary(value: unknown): Summary {
   const data = record(record(value).data);
   if (!Array.isArray(data.summaries)) invalidResponse();
-  const sections = data.summaries.map((entry) => {
+  const sections: { stance: string; createdAt: string; title: string; text: string; opinionIds: string[]; items?: SummaryItem[] }[] = data.summaries.map((entry) => {
     const item = record(entry);
     if (item.stance !== 'PRO' && item.stance !== 'CON') invalidResponse();
     if (!Array.isArray(item.sourcePostIds)) invalidResponse();
@@ -145,15 +167,21 @@ export function parsePublicSummary(value: unknown): Summary {
     };
   });
   if (new Set(sections.map((s) => s.stance)).size !== sections.length) invalidResponse();
+  // 유보 쪽 정리(neutralSummary)가 있으면 맨 뒤에 붙인다. 모양이 다르면 건너뛴다.
+  const neutral = data.neutralSummary && typeof data.neutralSummary === 'object' ? record(data.neutralSummary) : null;
+  if (neutral && typeof neutral.summaryText === 'string' && Array.isArray(neutral.sourcePostIds)) {
+    sections.push({ stance: 'NEUTRAL', createdAt: timestamp(neutral.createdAt), title: '유보 쪽 이야기', text: neutral.summaryText,
+      opinionIds: [...new Set(neutral.sourcePostIds.map(id))], items: summaryItems(neutral.items) });
+  }
   // 소수점 유무가 다른 ISO 문자열도 실제 시각으로 비교합니다.
   const generatedAt = sections.reduce<string | null>((latest, section) => latest === null || Date.parse(section.createdAt) > Date.parse(latest) ? section.createdAt : latest, null);
   return { generatedAt, sections: sections.map(({ title, text, opinionIds, createdAt, items }) => ({ title, text, opinionIds, generatedAt: createdAt, ...(items ? { items } : {}) })) };
 }
 // 줄별 근거(items[].sources). 답글이 근거면 그 답글이 달린 원래 의견(rootPostId)의 대화로 연결한다.
 // 옛 서버처럼 items가 없거나 모양이 다르면 undefined를 돌려 화면이 text 기준으로 보이게 한다.
-function summaryItems(value: unknown): { text: string; opinionIds: string[] }[] | undefined {
+function summaryItems(value: unknown): SummaryItem[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const items: { text: string; opinionIds: string[] }[] = [];
+  const items: SummaryItem[] = [];
   for (const entry of value) {
     const item = record(entry);
     if (typeof item.text !== 'string' || !Array.isArray(item.sources)) return undefined;
@@ -161,13 +189,24 @@ function summaryItems(value: unknown): { text: string; opinionIds: string[] }[] 
       const src = record(source);
       return src.rootPostId != null ? id(src.rootPostId) : id(src.postId);
     });
-    items.push({ text: item.text, opinionIds: [...new Set(ids)] });
+    const quotes = sourceQuotes(item.sources);
+    items.push({ text: item.text, opinionIds: [...new Set(ids)], ...(quotes ? { quotes } : {}) });
   }
   return items;
 }
+// 근거 글의 입장·앞부분(서버가 줄 때만). 하나라도 모양이 다르면 쓰지 않는다.
+function sourceQuotes(sources: unknown[]): SourceQuote[] | undefined {
+  const quotes: SourceQuote[] = [];
+  for (const source of sources) {
+    const src = record(source);
+    if (typeof src.excerpt !== 'string' || (src.stance !== 'PRO' && src.stance !== 'CON' && src.stance !== 'NEUTRAL')) return undefined;
+    quotes.push({ id: src.rootPostId != null ? id(src.rootPostId) : id(src.postId), stance: src.stance, excerpt: src.excerpt });
+  }
+  return quotes.length ? quotes : undefined;
+}
 export async function getPublicSummary(debateId: string, signal?: AbortSignal): Promise<Summary> {
   const key = routeId(debateId);
-  try { return parsePublicSummary(await apiRequest<unknown>(`/v1/debates/${key}/summary`, { auth: 'public', signal })); }
+  try { return parsePublicSummary(await apiRequest<unknown>(`/v1/debates/${key}/summary`, { auth: 'optional', signal })); }
   catch (error) { return readError(error); }
 }
 
@@ -183,7 +222,8 @@ export function parsePublicIssues(value: unknown): IssueMap {
       const src = record(source);
       return src.rootPostId != null ? id(src.rootPostId) : id(src.postId);
     }))];
-    return opinionIds.length ? { text: string(entry.text), opinionIds } : null;
+    const quotes = sourceQuotes(entry.sources);
+    return opinionIds.length ? { text: string(entry.text), opinionIds, ...(quotes ? { quotes } : {}) } : null;
   };
   const issues = data.issues.map((raw): Issue => {
     const item = record(raw);
@@ -195,7 +235,7 @@ export function parsePublicIssues(value: unknown): IssueMap {
 }
 export async function getPublicIssues(debateId: string, signal?: AbortSignal): Promise<IssueMap> {
   const key = routeId(debateId);
-  try { return parsePublicIssues(await apiRequest<unknown>(`/v1/debates/${key}/issues`, { auth: 'public', signal })); }
+  try { return parsePublicIssues(await apiRequest<unknown>(`/v1/debates/${key}/issues`, { auth: 'optional', signal })); }
   catch (error) { return readError(error); }
 }
 const COACH_REASONS = ['ATTACK', 'MOCKING', 'GENERALIZING', 'HOSTILE'] as const;
@@ -205,7 +245,8 @@ export function parseCoach(value: unknown): CoachResult {
   const data = (outer && typeof outer === 'object' ? outer : {}) as Record<string, unknown>;
   const reasons = Array.isArray(data.reasons) ? data.reasons.filter((r): r is CoachResult['reasons'][number] => (COACH_REASONS as readonly unknown[]).includes(r)) : [];
   const suggestion = typeof data.suggestion === 'string' && data.suggestion.trim() ? data.suggestion.trim() : null;
-  if (data.verdict === 'SUGGEST' && suggestion && reasons.length) return { verdict: 'SUGGEST', reasons, suggestion };
+  // 제안 글이 없어도 이유가 있으면 SUGGEST다(서버가 올리기를 막는다). 그때는 직접 고치게 한다.
+  if (data.verdict === 'SUGGEST' && reasons.length) return { verdict: 'SUGGEST', reasons, suggestion };
   if (data.verdict === 'OK') return { verdict: 'OK', reasons: [], suggestion: null };
   return { verdict: 'UNAVAILABLE', reasons: [], suggestion: null };
 }

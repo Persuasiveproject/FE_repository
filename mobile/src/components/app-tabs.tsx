@@ -5,25 +5,22 @@ import { AppColors } from '@/constants/theme';
 
 export default function AppTabs() {
   return (
+    // 안드로이드: 고르지 않은 탭도 이름을 늘 보여 준다(기본값은 고른 탭만 이름 표시).
     <NativeTabs
+      labelVisibilityMode="labeled"
       backgroundColor={AppColors.surface}
       indicatorColor={AppColors.background}
       iconColor={{ default: AppColors.textSecondary, selected: AppColors.text }}
       labelStyle={{ default: { color: AppColors.textSecondary }, selected: { color: AppColors.text } }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>홈</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/home.png')}
-          renderingMode="template"
-        />
+        <NativeTabs.Trigger.Icon sf="house" md="home" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="explore">
         <NativeTabs.Trigger.Label>탐색</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
-        />
+        {/* 예제 아이콘(겹친 카드 모양) 대신 웹 탭바와 같은 돋보기. */}
+        <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="joined">

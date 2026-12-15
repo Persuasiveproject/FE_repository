@@ -37,7 +37,7 @@ function DemoDetailScreen() {
   const mutation = useMutation();
   const wide = useWide();
   const d = resource.status === 'success' ? resource.data.debate : null;
-  const aside = d ? <DetailAside id={id} endsAt={d.endsAt} closed={isClosed(d, now)} participants={d.participants} category={d.category} kind={d.kind} /> : undefined;
+  const aside = d ? <DetailAside id={id} remaining={isClosed(d, now) ? '문 닫은 토론' : remainingTime(d.endsAt)} participants={d.participants} /> : undefined;
   function thread(item: Opinion) { router.navigate({ pathname: '/discussions/[id]/threads/[opinionId]', params: { id, opinionId: item.id } }); }
   return <Page title="토론" aside={aside}>
     <ResourceContent resource={resource} reload={reload}>{({ debate, opinions }) => {
@@ -51,7 +51,7 @@ function DemoDetailScreen() {
           <Body>지금 선 자리  {STANCE_LABEL[debate.membership.currentStance]}</Body></Panel>}
         {!profile && <AppButton label="로그인하고 참여하기" onPress={() => router.navigate('/auth/login')} />}
         {profile && !debate.membership && !closed && <AppButton label="입장 선택하고 참여하기" variant="primary" onPress={() => router.navigate({ pathname: '/discussions/[id]/join', params: { id } })} />}
-        {canParticipate && <Row><AppButton label="한마디 남기기" variant="primary" onPress={() => router.navigate({ pathname: '/discussions/[id]/opinion', params: { id } })} />
+        {canParticipate && <Row><AppButton label="의견 남기기" variant="primary" onPress={() => router.navigate({ pathname: '/discussions/[id]/opinion', params: { id } })} />
           <AppButton label="투표 · 입장 변경" onPress={() => router.navigate({ pathname: '/discussions/[id]/vote', params: { id } })} /></Row>}
         {closed && <><Notice>종료된 토론이에요.</Notice>
           <AppButton label="최종 통계 보기" variant="primary" onPress={() => router.navigate({ pathname: '/discussions/[id]/results', params: { id } })} /></>}
