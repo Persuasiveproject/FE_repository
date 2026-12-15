@@ -1,3 +1,4 @@
+import { tabState } from '@/components/ui/choice-state';
 import { Image } from 'expo-image';
 import type { ComponentRef, Ref } from 'react';
 import { router } from 'expo-router';
@@ -13,7 +14,7 @@ type MenuProps = Omit<TabTriggerSlotProps, 'ref'> & {
 };
 function MenuButton({ icon, label, isFocused, ...props }: MenuProps) {
   return <Pressable {...props} accessibilityRole="tab" accessibilityLabel={label}
-    accessibilityState={{ selected: isFocused }} style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
+    {...tabState(!!isFocused)} style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
     <Image source={icon} style={styles.icon} contentFit="contain" />
     <Text style={[styles.label, isFocused && styles.active]}>{label}</Text>
   </Pressable>;

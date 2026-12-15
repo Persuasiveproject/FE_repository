@@ -15,7 +15,7 @@ import { AppColors, AppSpacing, AppTypography, StanceColors } from '@/constants/
 import { STANCES, STANCE_LABEL } from '@/features/core/rules';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { useMutation } from '@/hooks/use-mutation';
-import { appendPostPage, getPublicPosts, getPublicThread } from '@/services/public-debate-api';
+import { appendPostPage, getPostsForFocus, getPublicPosts, getPublicThread } from '@/services/public-debate-api';
 import type { PublicPostDto, PublicPostPage, PublicPostQuery } from '@/types/api';
 import type { CoachResult, Membership, Stance } from '@/types/core';
 import { REASON_TEXT } from './coach-panel';
@@ -33,7 +33,7 @@ export function PublicOpinionFeed({ debateId, parentId, compact = false, members
     {parentId === undefined && !wide && !hideSummaryEntry && <AiSummaryEntry debateId={debateId} />}
     {!compact && <FeedFilterBar stance={stance} onStance={setStance}
       sorts={parentId === undefined ? SORTS : undefined} sort={sort} onSort={setSort} />}
-    <PostPages key={JSON.stringify([debateId, parentId, stance, sort])} debateId={debateId} parentId={parentId}
+    <PostPages key={JSON.stringify([debateId, parentId, stance, sort, focus?.id, focus?.reply])} debateId={debateId} parentId={parentId}
       stance={stance} sort={sort} membership={membership} closed={closed} onSmallPersuasionResult={useUpvotesForSmallDebate} onStanceChanged={onStanceChanged} focus={focus} />
   </View>;
 }
@@ -63,7 +63,7 @@ export function FeedFilterBar<S extends string>({ stance, onStance, sorts, sort,
       {sorts.map((option) => {
         const active = option.value === sort;
         return <Pressable key={option.value} accessibilityRole="button" accessibilityLabel={`정렬 · ${option.label}`}
-          accessibilityState={{ selected: active }} onPress={() => onSort(option.value)} hitSlop={6}
+          aria-pressed={active} accessibilityState={{ selected: active }} onPress={() => onSort(option.value)} hitSlop={6}
           style={({ pressed }) => pressed && styles.pressed}>
           <Text style={[styles.sortText, active && styles.sortActive]}>{option.label}</Text>
         </Pressable>;
@@ -75,13 +75,14 @@ export function FeedFilterBar<S extends string>({ stance, onStance, sorts, sort,
 type PageProps = Props & { stance: Stance | 'ALL'; sort: 'latest' | 'upvotes' | 'persuasion'; onSmallPersuasionResult?: () => void };
 function PostPages({ debateId, parentId, stance, sort, membership, closed, onSmallPersuasionResult, onStanceChanged, focus }: PageProps) {
   const sequence = useRef(0);
+  const focusId = stance === 'ALL' && sort === 'latest' ? focus?.id : undefined;
   const loader = useCallback(async () => {
     const number = ++sequence.current;
     const page = parentId === undefined
-      ? await getPublicPosts(debateId, { sort, stance: stance === 'ALL' ? undefined : stance })
+      ? await getPostsForFocus(debateId, { sort, stance: stance === 'ALL' ? undefined : stance }, focusId)
       : await getPublicThread(debateId, parentId);
     return { page, number };
-  }, [debateId, parentId, stance, sort]);
+  }, [debateId, parentId, stance, sort, focusId]);
   const { resource, reload } = useFocusResource(loader);
   return <ResourceContent resource={resource} reload={reload}>{({ page, number }) =>
     <LoadedPosts key={number} debateId={debateId} parentId={parentId} stance={stance} sort={sort} firstPage={page} membership={membership} closed={closed} onSmallPersuasionResult={onSmallPersuasionResult} onStanceChanged={onStanceChanged} focus={focus} />
@@ -104,7 +105,9 @@ function LoadedPosts({ debateId, parentId, stance, sort, firstPage, membership, 
   }, [cursor, items.length, onSmallPersuasionResult, parentId, sort]);
   const canReply = !!membership && !closed;
   const tablet = useTablet();
-  const visible = parentId === undefined || stance === 'ALL' ? items : items.filter((item) => item.stanceAtWrite === stance);
+  const filtered = parentId === undefined || stance === 'ALL' ? items : items.filter((item) => item.stanceAtWrite === stance);
+  const linked = focus && stance === 'ALL' && sort === 'latest' ? filtered.find((item) => item.postId === focus.id) : undefined;
+  const visible = linked ? [linked, ...filtered.filter((item) => item !== linked)] : filtered;
   const toggle = (postId: string) => setExpanded((current) => current.includes(postId) ? current.filter((value) => value !== postId) : [...current, postId]);
   const openComposer = (rootId: string, mention: string) => setComposer({ rootId, mention });
   const split = tablet && parentId === undefined && stance === 'ALL';
@@ -114,11 +117,17 @@ function LoadedPosts({ debateId, parentId, stance, sort, firstPage, membership, 
         repliesExpanded={expanded.includes(item.postId)} onOpen={() => toggle(item.postId)} />
       {composer?.rootId === item.postId && <InlineReply debateId={debateId} parentId={item.postId} mention={composer.mention}
         onCancel={() => setComposer(null)}
-        onPosted={() => { setComposer(null); setExpanded((current) => current.includes(item.postId) ? current : [...current, item.postId]); setReplyKeys((keys) => ({ ...keys, [item.postId]: (keys[item.postId] ?? 0) + 1 })); }} />}
+        onPosted={() => {
+          setComposer(null);
+          setItems((current) => current.map((row) => row.postId === item.postId ? { ...row, replyCount: row.replyCount + 1 } : row));
+          setExpanded((current) => current.includes(item.postId) ? current : [...current, item.postId]);
+          setReplyKeys((keys) => ({ ...keys, [item.postId]: (keys[item.postId] ?? 0) + 1 }));
+        }} />}
       {expanded.includes(item.postId) && <ReplyList key={replyKeys[item.postId] ?? 0} debateId={debateId} rootId={item.postId} membership={membership} closed={closed}
         persuasion={persuasion} onReplyTo={canReply ? (reply) => openComposer(item.postId, `@${displayName(`익명 ${reply.anonymousNo}`)} `) : undefined} />}
   </View>;
   return <>
+    {focus && !linked && stance === 'ALL' && sort === 'latest' && <Notice>{cursor ? '연결된 의견을 보려면 이전 의견을 더 불러와 주세요.' : '연결된 의견을 찾을 수 없어요.'}</Notice>}
     {visible.length === 0 && (cursor !== null ? <Notice>해당 의견이 없어요.</Notice> : <View style={styles.emptyFeed}>
       <Text style={styles.emptyFeedText}>아직 의견이 없어요</Text>
       {!closed && membership && <AppButton label="첫 의견 남기기" variant="primary" onPress={() => router.navigate({ pathname: '/discussions/[id]/opinion', params: { id: debateId } })} />}
@@ -142,7 +151,7 @@ function LoadedPosts({ debateId, parentId, stance, sort, firstPage, membership, 
         const next = cursor;
         void mutation.run(async () => {
           const query: PublicPostQuery = { sort, stance: stance === 'ALL' ? undefined : stance, cursor: next };
-          const page = await getPublicPosts(debateId, query);
+          const page = parentId ? await getPublicThread(debateId, parentId, next) : await getPublicPosts(debateId, query);
           return { page, combined: appendPostPage(items, page, [...requested.current, next]) };
         }, ({ page, combined }) => { requested.current.push(next); setItems(combined); setCursor(page.nextCursor); });
       }} />}

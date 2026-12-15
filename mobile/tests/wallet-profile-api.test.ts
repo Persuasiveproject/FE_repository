@@ -63,3 +63,28 @@ test('프로필 수정: 서버가 영어로 거절하면 한국어 문구로 바
   message = '금지 표현이 포함되어 있어요. 수정해주세요';
   await assert.rejects(gateway.updateProfile({ nickname: '곰돌', interests: [] }), { message });
 });
+
+test('프로필: 목록을 불러오는 중 세션이 바뀌면 새 계정에 이전 관심사를 저장하지 않는다', async () => {
+  const { commitBasicAuth, getAuthRevision } = await import('../src/services/basic-auth.ts');
+  const { gateway, calls } = await signedIn((url) => {
+    if (url.endsWith('/v1/categories')) {
+      commitBasicAuth({ memberId: '43', origin: 'https://api.example.test', authorization: 'Bearer another-member' }, getAuthRevision());
+      return Response.json({ data: { categories: [{ id: '1', name: '사회', sortOrder: 0 }] } });
+    }
+    if (url.endsWith('/v1/me/interests')) return Response.json({ data: { interests: [] } });
+  });
+  await assert.rejects(gateway.updateProfile({ nickname: baseUser.nickname, interests: ['사회'] }), { code: 'SESSION_CHANGED' });
+  assert.equal(calls.some(c => c.method === 'PUT'), false);
+});
+
+test('이전 가입·로그인 응답이 늦게 도착해도 이후 로그인한 회원을 덮어쓰지 않는다', async () => {
+  const { commitBasicAuth, getAuthRevision, getBasicSession } = await import('../src/services/basic-auth.ts');
+  const { gateway } = await signedIn((url) => {
+    if (url.endsWith('/v1/auth/phone/verify')) {
+      commitBasicAuth({ memberId: '43', origin: 'https://api.example.test', authorization: 'Bearer current' }, getAuthRevision());
+      return Response.json({ data: { status: 'LOGGED_IN', accessToken: 'old', user: baseUser } });
+    }
+  });
+  await assert.rejects(gateway.verifyPhoneCode!('01000000000', '000000'), { code: 'SESSION_CHANGED' });
+  assert.equal(getBasicSession()?.memberId, '43');
+});

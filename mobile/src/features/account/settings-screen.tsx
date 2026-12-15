@@ -73,7 +73,7 @@ function Settings() {
     {!!gateway.deleteAccount && <Pressable accessibilityRole="button" onPress={() => setDialog('delete1')} style={styles.delete}><Text style={styles.deleteText}>회원 탈퇴</Text></Pressable>}
 
     <Dialog visible={dialog === 'consent'} title="결과 통계 동의를 철회할까요?" onClose={close}>
-      <Text style={styles.body}>앞으로 끝나는 토론의 결과 통계에 내 성별·나이·지역이 들어가지 않아요.</Text>
+      <Text style={styles.body}>이미 끝난 토론을 포함해 결과 통계에서 내 성별·나이·지역은 미응답으로 표시돼요.</Text>
       <ErrorNotice message={mutation.error} />
       <View style={styles.pair}><AppButton flex label="취소" onPress={close} />
         <AppButton flex label="철회" variant="primary" loading={mutation.pending} onPress={() => void mutation.run(() => gateway.withdrawStatisticsConsent!(), close)} /></View>
@@ -85,7 +85,7 @@ function Settings() {
           onPress={() => void mutation.run(async () => { await gateway.signOut(); await refresh(); }, () => { setDialog(null); router.replace('/'); })} /></View>
     </Dialog>
     <Dialog visible={dialog === 'delete1'} title="회원 탈퇴" onClose={close}>
-      <Text style={styles.body}>탈퇴하면 계정과 코인·크레딧·배지가 사라지고 되돌릴 수 없어요. 남긴 의견은 익명으로 남아요.</Text>
+      <Text style={styles.body}>탈퇴하면 의견과 답글 본문이 삭제돼요. 코인과 배지는 복구되지 않아요. 1년 안에 같은 계정으로 다시 가입하면 이전 크레딧과 이용 정지 상태가 적용돼요.</Text>
       <View style={styles.pair}><AppButton flex label="취소" onPress={close} /><AppButton flex label="계속" variant="danger" onPress={() => setDialog('delete2')} /></View>
     </Dialog>
     <Dialog visible={dialog === 'delete2'} title="정말 탈퇴할까요?" onClose={close}>

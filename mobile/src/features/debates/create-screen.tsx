@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { ChipGrid } from '@/components/ui/chip-grid';
 import { Dialog } from '@/components/ui/dialog';
@@ -146,7 +146,9 @@ function CreateForm({ categories = [...CREATE_CATEGORIES], initialDraft, initial
       }, 0);
     });
   }
+  const draftHint = !input.content.trim() && input.title.trim() && input.category ? '설명까지 작성하면 초안을 저장할 수 있어요.' : error;
   function saveDraft(after?: () => void) {
+    if (error || saved) return;
     const snapshot = { ...input };
     void mutation.run(() => gateway.saveDraft!(snapshot, requestId, draftId), (draft) => { haptic.success(); setDraftId(draft.id); setSavedSignature(JSON.stringify(snapshot)); after?.(); });
   }
@@ -245,13 +247,17 @@ function CreateForm({ categories = [...CREATE_CATEGORIES], initialDraft, initial
     </View>}
 
     <Sheet visible={draftMenu} title="초안" onClose={() => setDraftMenu(false)}>
-      <AppButton label={saved ? '초안 저장됨' : draftId ? '초안 변경 저장' : '초안으로 저장'} variant="primary" disabled={!input.title.trim() || saved} loading={mutation.pending}
+      {!!draftHint && <Text style={styles.dialogBody}>{draftHint}</Text>}
+      <ErrorNotice message={mutation.error} />
+      <AppButton label={saved ? '초안 저장됨' : draftId ? '초안 변경 저장' : '초안으로 저장'} variant="primary" disabled={!!error || saved} loading={mutation.pending}
         onPress={() => saveDraft(() => setDraftMenu(false))} />
       <AppButton label="저장한 초안 보기" disabled={mutation.pending} onPress={() => { setDraftMenu(false); openDrafts(); }} />
     </Sheet>
     <Dialog visible={confirming} title="쓰던 내용을 초안으로 저장할까요?" onClose={() => { pendingLeave.current = null; setConfirming(false); }}>
       <Text style={styles.dialogBody}>저장하지 않으면 쓰던 질문과 설명이 사라져요.</Text>
-      {!!input.title.trim() && <AppButton label="저장하고 나가기" variant="primary" loading={mutation.pending} onPress={() => saveDraft(confirmLeave)} />}
+      {!!draftHint && <Text style={styles.dialogBody}>{draftHint}</Text>}
+      <ErrorNotice message={mutation.error} />
+      <AppButton label="저장하고 나가기" variant="primary" disabled={!!error} loading={mutation.pending} onPress={() => saveDraft(confirmLeave)} />
       <AppButton label="저장하지 않고 나가기" disabled={mutation.pending} onPress={confirmLeave} />
       <AppButton label="계속 쓰기" disabled={mutation.pending} onPress={() => { pendingLeave.current = null; setConfirming(false); }} />
     </Dialog>
@@ -284,6 +290,21 @@ function DurationSlider({ value, color, onChange, disabled }: { value: number; c
     onChange(Math.round(MIN_MINUTES + ratio * (MAX_MINUTES - MIN_MINUTES)));
   };
   const ratio = (value - MIN_MINUTES) / (MAX_MINUTES - MIN_MINUTES);
+  const [focused, setFocused] = useState(false);
+  const face = <>
+    <View pointerEvents="none" style={styles.track}><View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: color }]} /></View>
+    <View pointerEvents="none" style={[styles.thumb, { left: ratio * Math.max(0, width - 28), borderColor: color }]} />
+    <View pointerEvents="none" style={styles.ticks}>{[5, 10, 15].map((minutes) => <Text key={minutes} style={[styles.tick, value === minutes && { color, fontWeight: '700' }]}>{minutes}분</Text>)}</View>
+  </>;
+  if (Platform.OS === 'web') return <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    style={[styles.slider, focused && { outlineWidth: 2, outlineStyle: 'solid', outlineColor: color, outlineOffset: 4 }]}>
+    {face}
+    <input type="range" aria-label="진행 시간" min={MIN_MINUTES} max={MAX_MINUTES} step={1}
+      disabled={disabled} value={value} aria-valuetext={`${value}분`}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      onChange={(event) => onChange(Number(event.currentTarget.value))}
+      style={{ position: 'absolute', inset: 0, margin: 0, opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }} />
+  </View>;
   return <View accessible accessibilityRole="adjustable" accessibilityLabel="진행 시간" accessibilityValue={{ min: MIN_MINUTES, max: MAX_MINUTES, now: value, text: `${value}분` }}
     accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
     onAccessibilityAction={(event) => onChange(Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, value + (event.nativeEvent.actionName === 'increment' ? 1 : -1))))}
@@ -291,9 +312,7 @@ function DurationSlider({ value, color, onChange, disabled }: { value: number; c
     onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
     onResponderGrant={(event) => pick(event.nativeEvent.locationX)} onResponderMove={(event) => pick(event.nativeEvent.locationX)}
     style={styles.slider}>
-    <View pointerEvents="none" style={styles.track}><View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: color }]} /></View>
-    <View pointerEvents="none" style={[styles.thumb, { left: Math.max(0, ratio * width - 14), borderColor: color }]} />
-    <View pointerEvents="none" style={styles.ticks}>{[5, 10, 15].map((minutes) => <Text key={minutes} style={[styles.tick, value === minutes && { color, fontWeight: '700' }]}>{minutes}분</Text>)}</View>
+    {face}
   </View>;
 }
 
@@ -368,7 +387,7 @@ const styles = StyleSheet.create({
   slider: { height: 56, justifyContent: 'center' },
   track: { height: 8, borderRadius: 4, backgroundColor: AppColors.border, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4 },
-  thumb: { position: 'absolute', top: 8, width: 28, height: 28, borderRadius: 14, borderWidth: 3, backgroundColor: AppColors.surface },
+  thumb: { position: 'absolute', top: 14, width: 28, height: 28, borderRadius: 14, borderWidth: 3, backgroundColor: AppColors.surface },
   ticks: { position: 'absolute', left: 0, right: 0, bottom: -4, flexDirection: 'row', justifyContent: 'space-between' },
   tick: { ...AppTypography.caption, fontSize: 12, color: AppColors.textSecondary },
   coinLine: { ...AppTypography.label, color: AppColors.text, textAlign: 'center', fontVariant: ['tabular-nums'] },

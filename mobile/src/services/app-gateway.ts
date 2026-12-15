@@ -21,6 +21,7 @@ export interface AppGateway {
   saveDraft?(input: CreateDebateInput, requestId: string, draftId?: string): Promise<SavedDraft>;
   getDraft?(draftId: string): Promise<SavedDraft>;
   getSavedDrafts?(): SavedDraft[];
+  listSavedDrafts?(): Promise<{ id: string; title: string; category: string; createdAt: string }[]>;
   publishDraft?(draftId: string, input: CreateDebateInput): Promise<Debate>;
   joinDebate(id: string, stance: Stance): Promise<Membership>;
   listOpinions(debateId: string, parentId?: string): Promise<Opinion[]>;

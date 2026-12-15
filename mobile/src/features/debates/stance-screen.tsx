@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -18,16 +19,16 @@ import type { Debate, Opinion, Stance } from '@/types/core';
 
 // 찬성·반대는 앱 전체에서 쓰는 색의 큰 카드로, 유보는 그 아래 작은 선택지로. 고르면 색이 채워진다.
 function StancePicker({ value, onChange, disabled }: { value: Stance | ''; onChange: (value: Stance) => void; disabled?: boolean }) {
-  return <View accessibilityRole="radiogroup" style={styles.picker}>
+  return <View accessibilityRole="radiogroup" accessibilityLabel="참여 입장" style={styles.picker}>
     <View style={styles.pair}>
       {(['PRO', 'CON'] as const).map((side) => { const on = value === side; const color = StanceColors[side];
-        return <Pressable key={side} accessibilityRole="radio" accessibilityState={{ selected: on, disabled }} disabled={disabled} onPress={() => onChange(side)}
+        return <Pressable key={side} accessibilityRole="radio" {...checkedState(on, disabled)} disabled={disabled} onPress={() => onChange(side)}
           style={({ pressed }) => [styles.side, { borderColor: color.text, backgroundColor: on ? color.text : color.tint }, pressed && !on && styles.pressed]}>
           <Text style={[styles.sideLabel, { color: on ? AppColors.onPrimary : color.text }]}>{STANCE_LABEL[side]}</Text>
           {on && <Icon name="check" size={22} color="#FFFFFF" strokeWidth={2.6} />}
         </Pressable>; })}
     </View>
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected: value === 'NEUTRAL', disabled }} disabled={disabled} onPress={() => onChange('NEUTRAL')}
+    <Pressable accessibilityRole="radio" {...checkedState(value === 'NEUTRAL', disabled)} disabled={disabled} onPress={() => onChange('NEUTRAL')}
       style={({ pressed }) => [styles.neutral, value === 'NEUTRAL' && styles.neutralOn, pressed && styles.pressed]}>
       <Text style={[styles.neutralText, value === 'NEUTRAL' && styles.neutralTextOn]}>아직 모르겠어요 · 유보</Text>
     </Pressable>

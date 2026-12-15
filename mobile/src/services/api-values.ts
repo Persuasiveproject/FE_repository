@@ -37,3 +37,13 @@ export function nextCursor(value: unknown): string | null {
   if (!cursor) invalidResponse();
   return cursor;
 }
+
+// 서버의 의견 본문은 허용된 서식 태그와 HTML 문자 참조가 포함된 문자열이다.
+// Text에는 태그를 렌더링하지 않고 줄바꿈과 원문만 전달한다. 문자 참조는 딱 한 번 복원한다.
+export function opinionText(value: unknown): string {
+  return string(value)
+    .replace(/<\/?(?:strong|b|em|i|u|s|ul|ol)>/g, '')
+    .replace(/(?:<\/?(?:p|br|li)>)+/g, '\n')
+    .replace(/&(?:amp|lt|gt);/g, (entity) => entity === '&amp;' ? '&' : entity === '&lt;' ? '<' : '>')
+    .trim();
+}

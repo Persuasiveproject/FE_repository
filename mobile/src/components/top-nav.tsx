@@ -1,12 +1,13 @@
+import { tabState } from '@/components/ui/choice-state';
 import { router, usePathname } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { AppColors, AppControl, AppSpacing, AppTypography } from '@/constants/theme';
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { dataSource } from '@/services/gateway';
-import { getNotifications } from '@/services/remaining-api';
+import { getNotifications, subscribeRead } from '@/services/remaining-api';
 
 const ITEMS = [
   { label: '홈', href: '/' as const, match: (p: string) => p === '/' },
@@ -21,7 +22,8 @@ export function TopNav() {
   const { profile, revision } = useSession();
   const [query, setQuery] = useState('');
   const unreadLoader = useCallback(async () => profile && dataSource === 'api' ? (await getNotifications({ unreadOnly: true })).unreadCount : 0, [profile, revision]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { resource } = useFocusResource(unreadLoader);
+  const { resource, reload } = useFocusResource(unreadLoader);
+  useEffect(() => subscribeRead(reload), [reload]);
   const unread = resource.status === 'success' ? resource.data : 0;
   return <View style={styles.bar}>
     <View style={styles.inner}>
@@ -31,13 +33,13 @@ export function TopNav() {
       </Pressable>
       <View accessibilityRole="tablist" style={styles.menu}>
         {ITEMS.map((item) => { const on = item.match(path);
-          return <Pressable key={item.href} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => router.navigate(item.href)} style={styles.menuItem}>
+          return <Pressable key={item.href} accessibilityRole="tab" {...tabState(on)} onPress={() => router.navigate(item.href)} style={styles.menuItem}>
             <Text style={[styles.menuText, on && styles.menuOn]}>{item.label}</Text>
           </Pressable>; })}
       </View>
       <View style={styles.search}>
         <Icon name="search" size={18} color={AppColors.textSecondary} />
-        <TextInput value={query} onChangeText={setQuery} placeholder="토론 검색" placeholderTextColor={AppColors.textFaint} accessibilityLabel="토론 검색"
+        <TextInput maxLength={100} value={query} onChangeText={setQuery} placeholder="토론 검색" placeholderTextColor={AppColors.textFaint} accessibilityLabel="토론 검색"
           returnKeyType="search" onSubmitEditing={() => router.navigate({ pathname: '/discussions', params: query.trim() ? { query: query.trim() } : {} })} style={styles.searchInput} />
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={unread ? `알림, 안 읽은 알림 ${unread}개` : '알림'} onPress={() => router.navigate('/account/notifications')} style={styles.icon}>

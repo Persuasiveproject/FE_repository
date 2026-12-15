@@ -13,13 +13,15 @@ import { useFocusResource } from '@/hooks/use-focus-resource';
 import { gateway } from '@/services/gateway';
 import type { Badge } from '@/types/core';
 
-function creditNumber(credit: number | string | undefined, digits?: number) {
+function creditNumber(credit: number | string | undefined) {
   const value = Number(credit);
   if (!Number.isFinite(value)) return '-';
-  if (digits !== undefined) return value.toFixed(digits);
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
+// 서버는 크레딧을 소수점 이하 여섯 자리까지 배분한다. 0.035714를 +0.0으로 표시하지 않는다.
+const preciseCredit = (value?: number | string) => Number.isFinite(Number(value))
+  ? Number(value).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 6 }) : '-';
 const day = (at: string) => new Date(at).toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\s/g, '').replace(/\.$/, '');
 
 // 피그마 04-A: 크레딧 개요 → 변동 내역, 획득한 배지 2개 → 모두 보기.
@@ -61,7 +63,7 @@ export function CreditHistoryScreen() {
   const loader = useCallback(() => gateway.getCreditHistory!(), []);
   const { resource, reload } = useFocusResource(loader);
   return <Page title="크레딧 변동 내역"><RequireSession>
-    <View style={styles.current}><Text style={styles.currentLabel}>현재 크레딧</Text><Text style={styles.currentValue}>{creditNumber(profile?.credit, 1)}</Text></View>
+    <View style={styles.current}><Text style={styles.currentLabel}>현재 크레딧</Text><Text style={styles.currentValue}>{preciseCredit(profile?.credit)}</Text></View>
     <Text style={styles.section}>최근 활동</Text>
     <ResourceContent resource={resource} reload={reload}>{(entries) => <>
       {!entries.length && <Notice>아직 변동 내역이 없어요.</Notice>}
@@ -70,7 +72,7 @@ export function CreditHistoryScreen() {
           <Text style={styles.entryLabel}>{entry.label}</Text>
           <Text style={styles.small}>{new Date(entry.createdAt).toLocaleDateString('ko-KR', { month: '2-digit', day: '2-digit' }).replace(/\s/g, '').replace(/\.$/, '')}</Text>
         </View>
-        <Text style={[styles.amount, { color: entry.amount < 0 ? StanceColors.CON.text : StanceColors.PRO.text }]}>{entry.amount > 0 ? '+' : ''}{entry.amount.toFixed(1)}</Text>
+        <Text style={[styles.amount, { color: entry.amount < 0 ? StanceColors.CON.text : StanceColors.PRO.text }]}>{entry.amount > 0 ? '+' : ''}{preciseCredit(entry.amount)}</Text>
       </View>)}
       <Text style={styles.help}>변동 사유와 점수는 실제 활동 기록에 따라 표시돼요.</Text>
     </>}</ResourceContent>

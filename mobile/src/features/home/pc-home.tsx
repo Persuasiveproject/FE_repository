@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ResourceContent } from '@/components/resource-content';
 import { AppButton } from '@/components/ui/app-button';
 import { CategoryChip } from '@/components/ui/category-chip';
 import { Icon } from '@/components/ui/icon';
@@ -11,8 +12,7 @@ import { TrendChart } from '@/features/debates/trend-card';
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { dataSource, gateway } from '@/services/gateway';
-import { getPublicCategories, getPublicDebates, toDiscussion } from '@/services/public-api';
-import { getPublicPosts } from '@/services/public-debate-api';
+import { getOpenDebateOverview, getPublicCategories, getPublicDebates, toDiscussion } from '@/services/public-api';
 import { getNotifications } from '@/services/remaining-api';
 import type { MyPost } from '@/types/core';
 import type { Discussion } from '@/types/discussion';
@@ -28,20 +28,22 @@ const SPOTLIGHT_MIN = 10;
 export function PcHome({ popular }: { popular: Discussion[] }) {
   const spot = popular.find((item) => item.participants >= SPOTLIGHT_MIN) ?? popular[0];
   const loader = useCallback(async () => {
-    const [categories, page] = await Promise.all([getPublicCategories(), getPublicDebates({ status: 'OPEN' })]);
-    return page.data.debates.map((item) => toDiscussion(item, categories));
+    const [categories, page] = await Promise.all([getPublicCategories(), getOpenDebateOverview()]);
+    return { open: page.items.map((item) => toDiscussion(item, categories)), limited: page.limited };
   }, []);
-  const { resource } = useFocusResource(loader);
-  const open = resource.status === 'success' ? resource.data : [];
+  const { resource, reload } = useFocusResource(loader);
   return <ScrollView contentContainerStyle={styles.page}>
     <View style={styles.inner}>
       <View style={styles.main}>
         {spot && <Spotlight discussion={spot} />}
-        <View style={styles.pair}>
-          <ClosingSoon items={open} />
-          <TodayMovers items={open} />
-        </View>
-        <TopicBrowser items={open} loading={resource.status === 'loading'} />
+        <ResourceContent resource={resource} reload={reload}>{({ open, limited }) => <>
+          {limited && <AppButton label={`최근 진행 중인 토론 ${open.length}개 기준 · 전체 보기`} onPress={() => router.navigate('/discussions')} />}
+          <View style={styles.pair}>
+            <ClosingSoon items={open} />
+            <TodayMovers items={open} />
+          </View>
+          <TopicBrowser items={open} />
+        </>}</ResourceContent>
       </View>
       <View style={styles.rail}>
         <MyRail />
@@ -60,7 +62,7 @@ function ClosingSoon({ items }: { items: Discussion[] }) {
     <Text accessibilityRole="header" style={styles.blockHeading}>곧 문 닫아요</Text>
     {rows.length === 0 && <Text style={styles.note}>마감이 가까운 토론이 없어요</Text>}
     {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, ${timeLeft(row.endsAt)}`} onPress={() => open(row.id)}
-      style={({ hovered }: { hovered?: boolean }) => [styles.closeRow, hovered && styles.trHover]}>
+      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.closeRow, hovered && styles.trHover]}>
       <Text style={styles.closeTime}>{(timeLeft(row.endsAt) ?? '').replace(' 남음', '')}</Text>
       <View style={styles.flex}>
         <Text numberOfLines={1} style={styles.rowTitleText}>{row.title}</Text>
@@ -78,7 +80,7 @@ function TodayMovers({ items }: { items: Discussion[] }) {
     <Text accessibilityRole="header" style={styles.blockHeading}>오늘 손님이 몰린 토론</Text>
     {rows.length === 0 && <Text style={styles.note}>오늘 새로 들어온 손님이 아직 없어요</Text>}
     {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, 오늘 ${row.todayJoins}명`} onPress={() => open(row.id)}
-      style={({ hovered }: { hovered?: boolean }) => [styles.moveRow, hovered && styles.trHover]}>
+      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.moveRow, hovered && styles.trHover]}>
       <Text numberOfLines={1} style={[styles.rowTitleText, styles.flex]}>{row.title}</Text>
       <View style={styles.moveTrack}><View style={[styles.moveBar, { width: `${Math.max(8, ((row.todayJoins ?? 0) / max) * 100)}%` }]} /></View>
       <Text style={styles.moveNum}>+{row.todayJoins}</Text>
@@ -87,7 +89,7 @@ function TodayMovers({ items }: { items: Discussion[] }) {
 }
 
 // 주제별로 보기: 주제 칩(열린 토론 수)을 고르면 그 주제 토론만 펼친다.
-function TopicBrowser({ items, loading }: { items: Discussion[]; loading: boolean }) {
+function TopicBrowser({ items }: { items: Discussion[] }) {
   const topics = useMemo(() => {
     const count = new Map<string, number>();
     for (const item of items) count.set(item.category, (count.get(item.category) ?? 0) + 1);
@@ -98,7 +100,6 @@ function TopicBrowser({ items, loading }: { items: Discussion[]; loading: boolea
   const rows = items.filter((item) => item.category === topic).sort((a, b) => b.participants - a.participants);
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.blockHeading}>주제별로 보기</Text>
-    {loading && <Text style={styles.note}>불러오는 중</Text>}
     <View style={styles.topicChips}>{topics.map(([name, count]) => { const on = name === topic;
       return <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setPicked(name)}
         style={[styles.topicChip, on && styles.topicChipOn]}>
@@ -106,7 +107,7 @@ function TopicBrowser({ items, loading }: { items: Discussion[]; loading: boolea
       </Pressable>; })}</View>
     <View style={styles.topicList}>
       {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} onPress={() => open(row.id)}
-        style={({ hovered }: { hovered?: boolean }) => [styles.topicRow, hovered && styles.trHover]}>
+        style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.topicRow, hovered && styles.trHover]}>
         <View style={styles.flex}>
           <Text numberOfLines={1} style={styles.rowTitleText}>{row.title}</Text>
           {!!row.description && <Text numberOfLines={1} style={styles.metaText}>{row.description}</Text>}
@@ -198,7 +199,7 @@ function MyRail() {
       <Text style={styles.railTitle}>내 참여 중 {data ? <Text style={styles.count}>{data.joined.length}</Text> : null}</Text>
       {data?.joined.length === 0 && <Text style={styles.note}>참여 중인 토론이 없어요</Text>}
       {data?.joined.slice(0, 8).map((item) => { const stance = item.membership?.currentStance;
-        return <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item.id)} style={({ hovered }: { hovered?: boolean }) => [styles.railRow, hovered && styles.trHover]}>
+        return <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item.id)} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.railRow, hovered && styles.trHover]}>
           <View style={styles.railRowHead}>
             <Text numberOfLines={1} style={styles.railRowTitle}>{item.title}</Text>
             {stance && <Text style={[styles.railStance, { color: StanceColors[stance].text }]}>{STANCE_LABEL[stance]}</Text>}

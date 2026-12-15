@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { StyleSheet, Text, View } from 'react-native';
 import { PressScale } from '@/components/ui/press-scale';
 import { AppColors, AppControl, AppTypography } from '@/constants/theme';
@@ -11,7 +12,7 @@ export function ChipGrid({ items, selected, onToggle, isDisabled, columns = 3 }:
   return <View style={styles.grid}>
     {rows.map((row, r) => <View key={r} style={styles.row}>
       {row.map((item) => { const on = selected.includes(item); const off = !on && !!isDisabled?.(item);
-        return <PressScale key={item} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: off }} disabled={off}
+        return <PressScale key={item} accessibilityRole="checkbox" {...checkedState(on, off)} disabled={off}
           onPress={() => onToggle(item)} style={[styles.cell, on && styles.cellOn, off && styles.off]}>
           <Text numberOfLines={1} style={[styles.text, on && styles.textOn]}>{item}</Text>
         </PressScale>; })}

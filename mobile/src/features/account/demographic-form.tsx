@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ResourceContent } from '@/components/resource-content';
@@ -43,7 +44,7 @@ function DemographicForm({ initial }: { initial: Demographic }) {
     <FormField label="출생 연도" value={year} onChangeText={change(setYear)} keyboardType="number-pad" maxLength={4} placeholder="예: 2003" error={yearError} />
     <Text style={styles.label}>사는 곳</Text>
     <Row>{REGIONS.map((value) => <AppButton key={value} label={value} selected={region === value} onPress={() => change(setRegion)(region === value ? null : value)} />)}</Row>
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: consent }} onPress={() => change(setConsent)(!consent)} style={styles.consent}>
+    <Pressable accessibilityRole="switch" {...checkedState(consent)} onPress={() => change(setConsent)(!consent)} style={styles.consent}>
       <View style={[styles.box2, consent && styles.box2On]}>{consent && <Text style={styles.check}>✓</Text>}</View>
       <Text style={styles.consentText}>결과 통계에 내 정보를 넣는 데 동의해요</Text>
     </Pressable>

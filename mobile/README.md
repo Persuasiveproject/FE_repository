@@ -30,6 +30,8 @@ Expo가 안내하는 QR/에뮬레이터를 사용합니다. 웹만 실행하려�
 npm.cmd run web -- --port 8082
 ```
 
+개발용 웹은 위 명령을 사용하세요. 정적 배포용 `public/index.html`이 Expo Router 화면을 가리지 않도록 개발 서버에서만 공개 폴더를 `public-dev`로 분리합니다. `npm.cmd run build:web`은 기존 PWA 템플릿과 아이콘을 그대로 사용합니다.
+
 iOS 네이티브 실행은 iOS 기기 또는 macOS 환경이 필요합니다. Windows에서 iOS 번들을 생성한 것이 실제 iOS 앱 실행을 의미하지는 않습니다.
 
 ## 주요 명령
@@ -44,10 +46,14 @@ iOS 네이티브 실행은 iOS 기기 또는 macOS 환경이 필요합니다. Wi
 | `npm.cmd run lint` | ESLint 검사 |
 | `npm.cmd test` | API 계약·검색·필터·핵심 사용 흐름 테스트 |
 | `npm.cmd run test:api` | 개발 서버 공개 조회·응답 형식·CORS 헤더 읽기 전용 검사 |
-| `npm.cmd run test:web` | 실행 중인 localhost:8082의 27개 경로 HTTP·SSR 검사 |
+| `npm.cmd run test:web` | 실행 중인 웹의 27개 경로, 하단 메뉴 및 키보드 조작 검사 |
 | `npx.cmd expo export --platform all --output-dir .expo/check-export` | Android/iOS/Web 번들 검사 |
 
-test:web는 브라우저에서 클릭하거나 화면을 촬영하는 테스트가 아닙니다. 다른 포트는 WEB_TEST_URL 환경변수로 지정합니다.
+`test:web`는 Playwright로 Chromium을 실행해 화면이 표시된 뒤 검사합니다.
+1. 최초 한 번 `npx.cmd playwright install chromium`을 실행하거나 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`에 기존 Chromium 실행 파일 경로를 지정합니다.
+2. PowerShell에서 `$env:EXPO_PUBLIC_DATA_SOURCE="mock"`으로 설정하고 `npm.cmd run web -- --host localhost --port 8082`를 실행합니다.
+3. 다른 터미널에서 `npm.cmd run test:web`를 실행합니다. 다른 주소는 `WEB_TEST_URL` 환경변수로 지정합니다.
+
 새 화면 파일을 추가하면 개발 서버를 실행하여 무시되는 .expo/types/router.d.ts를 자동 갱신하세요. 생성 파일을 직접 편집하지 않습니다.
 
 ## 현재 구현 범위
@@ -61,7 +67,7 @@ test:web는 브라우저에서 클릭하거나 화면을 촬영하는 테스트�
 - 참여 중·마이: 실제 참여 목록·회원·크레딧·배지·알림·초안 목록·로그아웃. 프로필 수정·코인 내역은 mock에서만 사용.
 - 툴바: main의 모바일 NativeTabs/웹 Expo Starter·Home·Explore·Docs 디자인을 유지하고 참여 중·만들기·마이만 추가.
 - /explore: 기존 Explore 항목과 화면을 그대로 유지.
-- `mock` 모드는 메모리 데이터이며 새로고침/재시작 시 초기화됩니다. `api` 모드의 게시·의견·입장 변경·초안 내용은 실제 서버에 남습니다. 인증정보와 앱이 기억하는 초안 ID 목록은 메모리 전용입니다. 실제 결제는 연결하지 않았습니다.
+- `mock` 모드는 메모리 데이터이며 새로고침/재시작 시 초기화됩니다. `api` 모드의 게시·의견·입장 변경·초안 내용은 실제 서버에 남습니다. API 모드의 초안 목록은 `GET /v1/me/drafts`에서 본인 초안의 ID·제목·주제·작성 시각만 읽어 재시작 후에도 이어 쓸 수 있습니다. 목록 API가 없는 이전 서버(404)는 현재 세션에 기억한 초안만 표시합니다. 웹의 Bearer 로그인은 브라우저에 유지되고 시연용 Basic 로그인은 메모리에만 보관됩니다. 실제 결제는 연결하지 않았습니다.
 
 홈에 있던 카테고리 필터와 + 만들기 기능은 각각 검색/더보기의 목록과 하단 만들기로 옮겼습니다. 기능을 삭제하지 않았습니다.
 

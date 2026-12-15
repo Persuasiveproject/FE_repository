@@ -1,5 +1,5 @@
 import type React from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -50,6 +50,7 @@ function TopicPicker({ categories, value, onChange }: { categories: CategoryDto[
 }
 
 export default function ApiListScreen({ title = '토론 목록', back = true }: ListHeader) {
+  const path = usePathname();
   const params = useLocalSearchParams<{ kind?: string; query?: string; focus?: string }>();
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   // 홈의 검색 아이콘으로 들어오면 검색창에 바로 커서를 둔다.
@@ -58,18 +59,34 @@ export default function ApiListScreen({ title = '토론 목록', back = true }: 
     const timer = setTimeout(() => inputRef.current?.focus(), 250);
     return () => clearTimeout(timer);
   }, [params.focus]);
-  const [kind, setKind] = useState<Kind>(params.kind === 'ENDLESS' || params.kind === 'QUICK' ? params.kind : 'ALL');
-  // PC 위쪽 검색창에서 넘어오면 그 검색어로 시작한다.
-  const [query, setQuery] = useState(params.query ?? '');
-  const [search, setSearch] = useState(params.query ?? '');
+  const routeKind = params.kind === 'ENDLESS' || params.kind === 'QUICK' ? params.kind : 'ALL';
+  const routeQuery = (typeof params.query === 'string' ? params.query : '').trim().slice(0, 100);
+  const [kind, setKind] = useState<Kind>(routeKind);
+  const [query, setQuery] = useState(routeQuery);
+  const [search, setSearch] = useState(routeQuery);
+  // 같은 화면에서 상단 검색을 다시 하거나 검색어를 비워도 이전 결과를 먼저 조회하지 않는다.
+  const [previous, setPrevious] = useState({ routeQuery, routeKind });
+  if (previous.routeQuery !== routeQuery || previous.routeKind !== routeKind) {
+    setPrevious({ routeQuery, routeKind });
+    if (previous.routeQuery !== routeQuery) {
+      if (query.trim() !== routeQuery) setQuery(routeQuery);
+      setSearch(routeQuery);
+    }
+    if (previous.routeKind !== routeKind) setKind(routeKind);
+  }
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<'OPEN' | 'CLOSED'>('OPEN');
   const loader = useCallback(() => getPublicCategories(), []);
   const { resource, reload } = useFocusResource(loader);
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(query.trim()), 300);
+  useFocusEffect(useCallback(() => {
+    const timer = setTimeout(() => {
+      const next = query.trim();
+      setSearch(next);
+      // 목록에서 검색어를 편집한 뒤에도 위쪽 검색창에서 이전 단어를 다시 검색할 수 있다.
+      if (path === '/discussions' && next !== routeQuery) router.setParams({ query: next || undefined });
+    }, 300);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [path, query, routeQuery]));
   const wide = useWide();
   const tablet = useTablet();
   return <SafeAreaView style={[styles.screen, wide && styles.screenWide]}>

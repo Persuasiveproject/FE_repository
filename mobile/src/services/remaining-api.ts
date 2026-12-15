@@ -22,6 +22,14 @@ export function parseEvents(value: unknown): StanceEvent[] {
 export async function getStanceEvents(debateId: string, signal?: AbortSignal) {
   return parseEvents(await apiRequest<unknown>(`/v1/debates/${routeId(debateId)}/me/events`, { auth: 'required', signal }));
 }
+// PC 상단 메뉴는 알림 화면으로 이동해도 마운트된 상태라 읽음 처리 직후 다시 조회한다.
+const readListeners = new Set<() => void>();
+export function subscribeRead(listener: () => void) {
+  readListeners.add(listener);
+  return () => { readListeners.delete(listener); };
+}
+export function notifyRead() { for (const listener of readListeners) listener(); }
+
 export function parseNotifications(value: unknown): NotificationPage {
   const envelope = record(value); const data = record(envelope.data);
   if (!Array.isArray(data.notifications)) invalidResponse();

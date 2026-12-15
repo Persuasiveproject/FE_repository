@@ -13,7 +13,8 @@ import { useFocusResource } from '@/hooks/use-focus-resource';
 import { useMutation } from '@/hooks/use-mutation';
 import { withAuthRevision } from '@/services/basic-auth';
 import { dataSource, gateway } from '@/services/gateway';
-import { appendNotifications, getNotifications, type NotificationItem, type NotificationPage } from '@/services/remaining-api';
+import { replyDestination } from '@/services/public-debate-api';
+import { appendNotifications, getNotifications, notifyRead, type NotificationItem, type NotificationPage } from '@/services/remaining-api';
 
 export default function NotificationsScreen() {
   const { revision } = useSession();
@@ -51,29 +52,38 @@ function LoadedNotifications({ firstPage, unreadOnly, setFilter }: { firstPage: 
   const requested = useRef<string[]>([]);
   const mutation = useMutation();
   const readAll = useMutation();
-  const markRead = (notificationId: string) => {
-    const target = items.find((item) => item.id === notificationId);
-    if (!target || target.isRead || !gateway.markNotificationRead) return;
-    setItems((current) => current.map((item) => item.id === notificationId ? { ...item, isRead: true } : item));
-    setUnreadCount((count) => Math.max(0, count - 1));
-    void gateway.markNotificationRead(notificationId).catch(() => {
-      setItems((current) => current.map((item) => item.id === notificationId ? { ...item, isRead: false } : item));
-      setUnreadCount((count) => count + 1);
-    });
-  };
-  const open = (item: NotificationItem) => {
-    markRead(item.id);
-    if (item.targetType === 'DEBATE' && item.targetId !== null) router.navigate({ pathname: '/discussions/[id]', params: { id: item.targetId } });
-  };
+  const action = useMutation();
+  const busy = action.pending || readAll.pending || mutation.pending;
+  const visible = unreadOnly ? items.filter((item) => !item.isRead) : items;
+  const open = (item: NotificationItem) => void action.run(async () => {
+    if (!item.isRead && gateway.markNotificationRead) {
+      await gateway.markNotificationRead(item.id);
+      setItems((current) => current.map((row) => row.id === item.id ? { ...row, isRead: true } : row));
+      setUnreadCount((count) => Math.max(0, count - 1));
+      notifyRead();
+    }
+    // 취소한 토론은 더 이상 공개 상세가 없으므로 제목은 알림 자체에 남긴다.
+    if (!item.targetId || item.type === 'DEBATE_CANCELED') return null;
+    if (item.type === 'REPLY' && item.targetType === 'OPINION') return replyDestination(item.targetId);
+    return item.targetType === 'DEBATE' ? { id: item.targetId } : null;
+  }, (params) => {
+    if (params) router.navigate({ pathname: '/discussions/[id]', params });
+  });
   return <>
     <Segmented value={unreadOnly ? 'UNREAD' : 'ALL'} onChange={setFilter}
       options={[{ value: 'ALL', label: '전체' }, { value: 'UNREAD', label: '안 읽음', count: unreadCount }]} />
-    {!!gateway.markAllNotificationsRead && unreadCount > 0 && <AppButton label="모두 읽음" loading={readAll.pending}
+    {!!gateway.markAllNotificationsRead && unreadCount > 0 && <AppButton label="모두 읽음" disabled={busy} loading={readAll.pending}
       onPress={() => void readAll.run(() => gateway.markAllNotificationsRead!(),
-        () => { setUnreadCount(0); setItems((current) => unreadOnly ? [] : current.map((item) => ({ ...item, isRead: true }))); })} />}
+        () => {
+          setUnreadCount(0);
+          if (unreadOnly) { setItems([]); setCursor(null); }
+          else setItems((current) => current.map((item) => ({ ...item, isRead: true })));
+          notifyRead();
+        })} />}
     <ErrorNotice message={readAll.error} />
-    {items.length === 0 && <Text style={styles.empty}>{unreadOnly ? '안 읽은 알림이 없어요' : '아직 알림이 없어요'}</Text>}
-    {items.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.isRead ? '' : '새 알림, '}${item.title}`} onPress={() => open(item)}
+    <ErrorNotice message={action.error} />
+    {visible.length === 0 && !cursor && <Text style={styles.empty}>{unreadOnly ? '안 읽은 알림이 없어요' : '아직 알림이 없어요'}</Text>}
+    {visible.map((item) => <Pressable key={item.id} disabled={busy} accessibilityRole="button" accessibilityLabel={`${item.isRead ? '' : '새 알림, '}${item.title}${item.body ? ', ' + item.body : ''}`} onPress={() => open(item)}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       {item.isRead ? <>
         <Text style={styles.readTitle}>{item.title}</Text>
@@ -81,11 +91,11 @@ function LoadedNotifications({ firstPage, unreadOnly, setFilter }: { firstPage: 
       </> : <>
         <View style={styles.row}><Text style={styles.badge}>새 알림</Text><Text style={styles.meta}>{ago(item.createdAt)}</Text></View>
         <Text style={styles.cardTitle}>{item.title}</Text>
-        {item.body !== null && <Text style={styles.meta}>{item.body}</Text>}
       </>}
+      {item.body !== null && <Text style={styles.meta}>{item.body}</Text>}
     </Pressable>)}
     <ErrorNotice message={mutation.error} />
-    {cursor !== null && <AppButton label="알림 더 보기" loading={mutation.pending} onPress={() => {
+    {cursor !== null && <AppButton label="알림 더 보기" disabled={busy} loading={mutation.pending} onPress={() => {
       const next = cursor;
       void mutation.run(async () => {
         const page = await getNotifications({ unreadOnly, cursor: next });

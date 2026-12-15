@@ -1,5 +1,5 @@
 import { apiRequest, ApiError } from './api-client.ts';
-import { count, id, invalidResponse, nextCursor, nullableTime, record, routeId, string, timestamp } from './api-values.ts';
+import { count, id, invalidResponse, nextCursor, opinionText, nullableTime, record, routeId, string, timestamp } from './api-values.ts';
 import { getPublicCategories, parsePublicDebateItems, toDiscussion } from './public-api.ts';
 import type { PublicDetailDto, PublicHomeDto, PublicPostDto, PublicPostPage, PublicPostQuery } from '../types/api';
 import type { CoachResult, Issue, IssueMap, IssueSide, OpinionCardData, OpinionReference, SourceQuote, Summary, SummaryItem } from '../types/core';
@@ -48,7 +48,7 @@ function parsePost(value: unknown): PublicPostDto {
   return {
     postId: id(item.postId), debateId: id(item.debateId), parentId: item.parentId === null ? null : id(item.parentId),
     rootId: item.rootId === null ? null : id(item.rootId), stanceAtWrite: item.stanceAtWrite as PublicPostDto['stanceAtWrite'],
-    status: item.status as PublicPostDto['status'], anonymousNo, content: string(item.content), createdAt: timestamp(item.createdAt), updatedAt: timestamp(item.updatedAt),
+    status: item.status as PublicPostDto['status'], anonymousNo, content: opinionText(item.content), createdAt: timestamp(item.createdAt), updatedAt: timestamp(item.updatedAt),
     upvoteCount: count(item.upvoteCount), downvoteCount: count(item.downvoteCount), persuasionCount: count(item.persuasionCount), replyCount: count(item.replyCount),
     references: parseReferences(item.references),
   };
@@ -140,6 +140,31 @@ export async function getPublicThread(debateId: string, parentId: string, cursor
 export function appendPostPage(items: PublicPostDto[], page: PublicPostPage, requested: string[]): PublicPostDto[] {
   if (page.nextCursor !== null && requested.includes(page.nextCursor)) invalidResponse();
   return [...new Map([...items, ...page.items].map((item) => [item.postId, item])).values()];
+}
+
+// 알림의 대상은 원글 ID뿐이다. 실제 답글과 원글의 관계를 확인한 뒤 토론 주소를 만든다.
+export async function replyDestination(opinionId: string) {
+  const parent = routeId(opinionId);
+  const body = record(await apiRequest<unknown>(`/v1/posts/${parent}/thread`, { auth: 'required' }));
+  const replies = record(body.data).replies;
+  if (!Array.isArray(replies)) invalidResponse();
+  if (!replies.length) throw new ApiError(404, 'REPLY_NOT_FOUND', '지금은 답글을 볼 수 없어요.');
+  const first = parsePost(replies[0]);
+  if (first.parentId !== parent) invalidResponse();
+  return { id: first.debateId, open: first.rootId ?? parent };
+}
+
+// 알림·북마크·요약 링크로 진입했을 때 첫 페이지 뒤의 원글도 펼친다. 오래된 글은 수동 더보기를 유지한다.
+export async function getPostsForFocus(debateId: string, query: PublicPostQuery, focusId?: string) {
+  let page = await getPublicPosts(debateId, query);
+  const requested: string[] = [];
+  while (focusId && page.nextCursor && requested.length < 9 && !page.items.some((row) => row.postId === focusId)) {
+    const cursor = page.nextCursor;
+    requested.push(cursor);
+    const next = await getPublicPosts(debateId, { ...query, cursor });
+    page = { items: appendPostPage(page.items, next, requested), nextCursor: next.nextCursor };
+  }
+  return page;
 }
 
 // API 43: PRO/CON별 최신 AI 요약. 요약이 아직 없으면 sections가 빈 배열이다.

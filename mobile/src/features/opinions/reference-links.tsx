@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '@/components/ui/app-button';
@@ -45,8 +46,8 @@ export function ReferenceLinks({ references, own, right }: { references: Opinion
         <View accessibilityViewIsModal style={styles.dialog}>
           <Text accessibilityRole="header" style={styles.title}>근거 링크 이의 제기</Text>
           {state.done ? <Text style={styles.body}>접수했어요. 운영진이 링크를 확인할게요.</Text>
-            : <View accessibilityRole="radiogroup" style={styles.reasons}>
-              {CHALLENGE_REASONS.map((label) => <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: reason === label }}
+            : <View accessibilityRole="radiogroup" accessibilityLabel="이의 제기 사유" style={styles.reasons}>
+              {CHALLENGE_REASONS.map((label) => <Pressable key={label} accessibilityRole="radio" {...checkedState(reason === label)}
                 onPress={() => setReason(label)} style={[styles.reason, reason === label && styles.reasonOn]}>
                 <Text style={[styles.body, reason === label && styles.bold]}>{label}</Text>
               </Pressable>)}

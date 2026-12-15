@@ -2,7 +2,7 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "types": ["node", "react"],
+    "types": ["node", "react", "expo/types"],
     "allowImportingTsExtensions": true,
     "paths": {
       "@/*": [
