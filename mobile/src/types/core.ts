@@ -1,9 +1,10 @@
+import type { IconCode } from '../services/shop';
 import type { Discussion } from './discussion';
 
 // 화면에서 사용하는 모델입니다. 아직 미확정인 API DTO로 간주하지 않습니다.
 export type Stance = 'PRO' | 'CON' | 'NEUTRAL';
 export type DebateKind = 'QUICK' | 'ENDLESS';
-export type Profile = { id: string; nickname: string; interests: string[]; coins: number | null; credit: number | string; badge: string };
+export type Profile = { profileIcon?: IconCode | null; id: string; nickname: string; interests: string[]; coins: number | null; credit: number | string; badge: string };
 export type Membership = { initialStance: Stance; currentStance: Stance; version: number; anonymousNo?: number; participantId?: string };
 export type Debate = Discussion & {
   id: string;

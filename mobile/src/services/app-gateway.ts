@@ -1,3 +1,4 @@
+import type { IconCode, Shop } from './shop';
 import type { AuthResult, AuthTerm, ChangeStanceInput, CoachResult, CompleteSignupInput, PhoneCodeResult, CreateDebateInput, CreateOpinionInput, Debate, IssueMap, DebateResults, JoinedDebateCard, Membership, Opinion, Profile, SavedDraft, SignUpInput, Stance, Summary, Wallet, Badge, CreditEntry, OpinionReference, Demographic, MyPost, SimilarDebate, TrendPoint } from '../types/core';
 import type { BasicCredentials } from './basic-auth';
 
@@ -33,6 +34,9 @@ export interface AppGateway {
   getIssues?(id: string): Promise<IssueMap>;
   coachOpinion?(input: CreateOpinionInput): Promise<CoachResult>;
   getWallet(): Promise<Wallet>;
+  getShop(): Promise<Shop>;
+  purchaseIcon(itemCode: IconCode, expectedPrice: number): Promise<Shop>;
+  equipIcon(itemCode: IconCode | null): Promise<Shop>;
   reportOpinion?(opinionId: string, reason: string): Promise<void>;
   getCreditHistory?(): Promise<CreditEntry[]>;
   deletePost?(postId: string): Promise<void>;

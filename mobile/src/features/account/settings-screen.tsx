@@ -65,6 +65,7 @@ function Settings() {
     </Group>
 
     <Group title="정보">
+      <Row label="공지사항" onPress={() => router.navigate('/announcements')} />
       <Row label="약관" onPress={() => setTerms(true)} />
       <Row label="앱 버전" value={version} last />
     </Group>
