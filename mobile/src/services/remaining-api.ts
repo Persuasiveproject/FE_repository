@@ -60,7 +60,7 @@ export function parseTiming(value: unknown, expectedId: string): ServerTiming {
 }
 export async function getServerTiming(debateId: string, signal?: AbortSignal): Promise<ClockSample> {
   const key = routeId(debateId); const start = monotonicNow();
-  const timing = parseTiming(await apiRequest<unknown>(`/v1/debates/${key}/timing`, { auth: 'public', signal }), key);
+  const timing = parseTiming(await apiRequest<unknown>(`/v1/debates/${key}/timing`, { auth: 'optional', signal }), key);
   const received = monotonicNow();
   return { ...timing, monotonicAt: received, halfRoundTripMs: Math.max(0, received - start) / 2 };
 }

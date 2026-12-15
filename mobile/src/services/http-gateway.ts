@@ -2,8 +2,8 @@ import { apiOrigin, apiRequest, ApiError } from './api-client.ts';
 import { clearBasicAuth, commitBasicAuth, getAuthRevision, getBasicSession, isTokenSession, makeBasicHeader, newOperationKey, subscribeBasicAuth } from './basic-auth.ts';
 import { DomainError, type AppGateway } from './app-gateway.ts';
 import { count, id, invalidResponse, record, string, timestamp } from './api-values.ts';
-import { parseMembership, parseProfile, parseResults, stance, toDebate, toOpinion } from './http-models.ts';
-import { getPublicCategories, getPublicDebates, parsePublicDebates, toDiscussion } from './public-api.ts';
+import { ownsOpinion, parseMembership, parseProfile, parseResults, stance, toDebate, toOpinion } from './http-models.ts';
+import { getPublicCategories, getPublicDebates, parseJoinedDebates, toDiscussion } from './public-api.ts';
 import { getPublicDetail, getPublicIssues, getPublicPosts, getPublicSummary, getPublicThread, getRecentPublicPost, parseCoach } from './public-debate-api.ts';
 import { fetchDraft, patchDraft, type DraftDto } from './remaining-api.ts';
 import type { AuthResult, AuthTerm, CreateDebateInput, Demographic, Profile, SavedDraft } from '../types/core';
@@ -210,7 +210,7 @@ export function createHttpGateway(): AppGateway {
       const revision = getAuthRevision();
       const [value, categories] = await Promise.all([apiRequest<unknown>(`/v1/me/debates?status=${status}`, { auth: 'required' }), getPublicCategories()]);
       ensureRevision(revision);
-      return parsePublicDebates(value).data.debates.map((item) => ({ ...toDiscussion(item, categories), id: item.id }));
+      return parseJoinedDebates(value).data.debates.map((item) => ({ ...toDiscussion(item, categories), id: item.id }));
     },
     async createDebate(input: CreateDebateInput, requestId) {
       const revision = requireRevision();
@@ -312,7 +312,7 @@ export function createHttpGateway(): AppGateway {
       if (!post) throw new DomainError('POST_NOT_LOADED', '토론방에서 의견을 불러온 뒤 다시 시도해 주세요.');
       const target = { debateId, postId: opinionId, parentId: post.parentId };
       const access = { signedIn: !!getBasicSession(), participant: !!debate.membership,
-        own: !!debate.membership && debate.membership.anonymousNo === post.anonymousNo, closed: debate.status === 'CLOSED' };
+        own: ownsOpinion(post, debate.membership), closed: debate.status === 'CLOSED' };
       const ok = opinionReactions.get(target).retry ? await opinionReactions.retry(target, access) : await opinionReactions.press(target, vote, access);
       ensureRevision(revision);
       const snapshot = opinionReactions.get(target);
@@ -407,7 +407,7 @@ export function createHttpGateway(): AppGateway {
           acquiredAt: timestamp(badge.acquiredAt), representative: badge.isRepresentative }; });
     },
     async getTrend(debateId) {
-      const body = await apiRequest<unknown>(`/v1/debates/${id(debateId)}/trend`, { auth: 'public' });
+      const body = await apiRequest<unknown>(`/v1/debates/${id(debateId)}/trend`, { auth: 'optional' });
       const points = record(record(body).data).points;
       if (!Array.isArray(points)) invalidResponse();
       return points.map((value) => { const point = record(value); return { at: timestamp(point.recordedAt), joined: count(point.total) }; });

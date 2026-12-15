@@ -6,7 +6,8 @@ export type Discussion = {
   description: string;
   participants: number;
   opinionCount?: number;
-  kind?: '끝장토론' | '간단토론';
+  kind?: '끝장토론' | '간단토론' | '맞춤토론';
+  spaceId?: string;
   status?: 'OPEN' | 'CLOSED';
   endsAt?: string | null;
   startedAt?: string | null;

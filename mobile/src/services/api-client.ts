@@ -41,6 +41,15 @@ const KO_MESSAGES: Record<string, string> = {
   INTEREST_LIMIT_EXCEEDED: '관심 주제는 5개까지 고를 수 있어요.',
   RESULT_NOT_READY: '아직 결과를 볼 수 없어요.',
   ACCOUNT_UNAVAILABLE: '사용할 수 없는 계정이에요.',
+  SPACE_NOT_FOUND: '이 그룹에 들어갈 수 없어요.',
+  SPACE_MANAGER_REQUIRED: '그룹 운영진만 볼 수 있어요.',
+  SPACE_OWNER_REQUIRED: '그룹을 만든 사람만 할 수 있어요.',
+  SPACE_ARCHIVED: '보관된 그룹에는 새로운 토론이나 초대를 만들 수 없어요.',
+  SPACE_MEMBER_REMOVED: '이 그룹에서는 초대 코드로 다시 가입할 수 없어요.',
+  ALREADY_SPACE_MEMBER: '이미 가입한 그룹이에요. 내 그룹 목록을 확인해 주세요.',
+  INVITE_NOT_FOUND: '초대 코드를 찾을 수 없어요.',
+  INVITE_INACTIVE: '유효 기간이 지났거나 사용할 수 없는 초대 코드예요.',
+  AUTHENTICATION_REQUIRED: '로그인이 필요한 토론이에요.',
   OAUTH_AUTHENTICATION_FAILED: '카카오 로그인을 확인하지 못했어요. 다시 시도해 주세요.',
   FORBIDDEN: '이 작업을 할 수 없는 계정이에요.',
   CURSOR_INVALID: '목록을 다시 불러와 주세요.',
@@ -101,7 +110,7 @@ export async function apiRequest<T>(path: string, options: Options): Promise<T> 
   if (options.auth !== 'public' && getAuthRevision() !== snapshot) throw new ApiError(0, 'SESSION_CHANGED', '로그인 계정이 바뀌었습니다. 화면을 다시 열어 주세요.');
   const text = await response.text();
   if (options.auth !== 'public' && getAuthRevision() !== snapshot) throw new ApiError(0, 'SESSION_CHANGED', '로그인 계정이 바뀌었습니다. 화면을 다시 열어 주세요.');
-  if (response.status === 401 && options.auth !== 'public' && options.auth !== 'login') clearBasicAuth(snapshot);
+  if (response.status === 401 && authorization && options.auth !== 'login') clearBasicAuth(snapshot);
   let payload: unknown;
   try { payload = text ? JSON.parse(text) : undefined; }
   catch {

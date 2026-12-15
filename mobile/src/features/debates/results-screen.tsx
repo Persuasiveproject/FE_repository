@@ -10,9 +10,14 @@ import { STANCES, STANCE_LABEL } from '@/features/core/rules';
 import { TransitionChart } from './transition-chart';
 import { STANCE_COLOR } from '@/features/opinions/opinion-card';
 import { useFocusResource } from '@/hooks/use-focus-resource';
+import { useSession } from '@/features/session/session-provider';
 import { gateway } from '@/services/gateway';
 
 export default function ResultsScreen() {
+  const { revision } = useSession();
+  return <ResultsContent key={revision} />;
+}
+function ResultsContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const loader = useCallback(async () => ({ debate: await gateway.getDebate(id), results: await gateway.getResults(id) }), [id]);
   const { resource, reload } = useFocusResource(loader);

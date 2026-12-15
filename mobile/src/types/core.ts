@@ -3,12 +3,16 @@ import type { Discussion } from './discussion';
 // 화면에서 사용하는 모델입니다. 아직 미확정인 API DTO로 간주하지 않습니다.
 export type Stance = 'PRO' | 'CON' | 'NEUTRAL';
 export type DebateKind = 'QUICK' | 'ENDLESS';
+export type RoomDebateKind = DebateKind | 'CUSTOM';
+export type GroupIdentity = 'ANONYMOUS' | 'REAL_NAME';
+export type GroupResultVisibility = 'ALL_MEMBERS' | 'MANAGERS_ONLY';
 export type Profile = { id: string; nickname: string; interests: string[]; coins: number | null; credit: number | string; badge: string };
 export type Membership = { initialStance: Stance; currentStance: Stance; version: number; anonymousNo?: number; participantId?: string };
 export type Debate = Discussion & {
   id: string;
   status: 'OPEN' | 'CLOSED';
-  type: DebateKind;
+  type: RoomDebateKind;
+  identityMode?: GroupIdentity;
   creatorId?: string;
   endsAt: string | null;
   createdAt: string;
@@ -20,6 +24,7 @@ export type Opinion = {
   authorId?: string;
   anonymousNo?: number;
   authorName: string;
+  namedAuthor?: boolean;
   stance: Stance;
   content: string;
   parentId: string | null;
@@ -31,7 +36,7 @@ export type Opinion = {
 };
 export type CreateDebateInput = { category: string; kind: DebateKind; durationMinutes: number; title: string; content: string };
 // 공개 API에는 실제 작성자 ID와 내 투표 상태가 없습니다. 카드 표시용 계약을 따로 둡니다.
-export type OpinionCardData = Pick<Opinion, 'id' | 'authorName' | 'stance' | 'content' | 'createdAt' | 'upvotes' | 'downvotes' | 'replyCount'> & { myVote?: Opinion['myVote']; hidden?: 'FILTERED' | 'DELETED'; references?: OpinionReference[] };
+export type OpinionCardData = Pick<Opinion, 'id' | 'authorName' | 'namedAuthor' | 'stance' | 'content' | 'createdAt' | 'upvotes' | 'downvotes' | 'replyCount'> & { myVote?: Opinion['myVote']; hidden?: 'FILTERED' | 'DELETED'; references?: OpinionReference[] };
 // 내 글 목록(MY-100). 토론 제목은 응답에 없어 토론 ID로 이동만 한다.
 export type MyPost = { id: string; debateId: string; parentId: string | null; stance: Stance; content: string; createdAt: string; upvotes: number; replyCount: number; hidden: boolean; anonymousNo: number | null };
 export type CreateOpinionInput = { debateId: string; parentId?: string; content: string; references?: string[] };

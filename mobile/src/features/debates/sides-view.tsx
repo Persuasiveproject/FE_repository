@@ -98,7 +98,7 @@ function SourceList({ debateId, ids }: { debateId: string; ids: string[] }) {
   if (resource.status === 'error') return <Text style={styles.sourceNote}>의견을 불러오지 못했어요</Text>;
   return <View style={styles.sources}>
     {resource.data.map((post) => <View key={post.postId} style={styles.source}>
-      <Text style={[styles.sourceStance, { color: StanceColors[post.stanceAtWrite].text }]}>{STANCE_LABEL[post.stanceAtWrite]} · 익명 {post.anonymousNo}</Text>
+      <Text style={[styles.sourceStance, { color: StanceColors[post.stanceAtWrite].text }]}>{STANCE_LABEL[post.stanceAtWrite]} · {post.authorDisplayName ?? (post.anonymousNo === null ? '그룹 회원' : `익명 ${post.anonymousNo}`)}</Text>
       <Text numberOfLines={4} style={styles.sourceBody}>{post.content}</Text>
     </View>)}
     {resource.data.length < ids.length && <Text style={styles.sourceNote}>{ids.length - resource.data.length}개는 지금 볼 수 없어요</Text>}

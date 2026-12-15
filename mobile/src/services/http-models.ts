@@ -1,4 +1,4 @@
-import { count, id, invalidResponse, record, string, timestamp } from './api-values.ts';
+import { count, id, invalidResponse, kindLabel, record, string, timestamp } from './api-values.ts';
 import type { Debate, DebateResults, Distribution, Membership, Opinion, Profile, ResultDemographics, Stance } from '../types/core';
 import type { PublicDetailDto, PublicPostDto } from '../types/api';
 
@@ -26,13 +26,21 @@ export function parseProfile(value: unknown, coins: number | null = null): Profi
 }
 export function toDebate(data: PublicDetailDto): Debate {
   return { id: data.id, title: data.title, description: data.content, category: data.category.name,
-    participants: data.participantCount, type: data.kind, kind: data.kind === 'QUICK' ? '간단토론' : '끝장토론',
+    participants: data.participantCount, type: data.kind, kind: kindLabel(data.kind),
+    ...(data.spaceId ? { spaceId: data.spaceId, identityMode: data.identityMode } : {}),
     status: data.status, endsAt: data.endsAt, createdAt: data.createdAt, membership: data.myParticipation };
+}
+export function opinionAuthor(post: PublicPostDto): string {
+  return post.authorDisplayName ?? (post.anonymousNo === null ? '그룹 회원' : `익명 ${post.anonymousNo}`);
+}
+export function ownsOpinion(post: PublicPostDto, membership?: Membership | null): boolean {
+  // 표시 이름은 중복될 수 있으므로 소유권 판정에 사용하지 않는다.
+  return post.isAuthor ?? (!!membership && post.anonymousNo !== null && membership.anonymousNo === post.anonymousNo);
 }
 export function toOpinion(data: PublicPostDto, memberId?: string, membership?: Membership | null): Opinion {
   return { id: data.postId, debateId: data.debateId, parentId: data.parentId,
-    ...(membership?.anonymousNo === data.anonymousNo && memberId ? { authorId: memberId } : {}),
-    anonymousNo: data.anonymousNo, authorName: `익명 ${data.anonymousNo}`, stance: data.stanceAtWrite,
+    ...(ownsOpinion(data, membership) && memberId ? { authorId: memberId } : {}),
+    anonymousNo: data.anonymousNo ?? undefined, authorName: opinionAuthor(data), ...(data.authorDisplayName ? { namedAuthor: true } : {}), stance: data.stanceAtWrite,
     content: data.content, createdAt: data.createdAt, upvotes: data.upvoteCount, downvotes: data.downvoteCount, replyCount: data.replyCount };
 }
 export function parseResults(value: unknown, debateId: string): DebateResults {

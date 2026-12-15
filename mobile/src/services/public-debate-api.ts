@@ -1,10 +1,10 @@
 import { apiRequest, ApiError } from './api-client.ts';
-import { count, id, invalidResponse, nextCursor, nullableTime, record, routeId, string, timestamp } from './api-values.ts';
+import { count, id, groupIdentity, invalidResponse, nextCursor, nullableTime, record, resultVisibility, roomKind, routeId, string, timestamp } from './api-values.ts';
 import { getPublicCategories, parsePublicDebateItems, toDiscussion } from './public-api.ts';
 import type { PublicDetailDto, PublicHomeDto, PublicPostDto, PublicPostPage, PublicPostQuery } from '../types/api';
 import type { CoachResult, Issue, IssueMap, IssueSide, OpinionCardData, OpinionReference, SourceQuote, Summary, SummaryItem } from '../types/core';
 import type { HomeFeed } from '../types/discussion';
-import { parseMembership } from './http-models.ts';
+import { opinionAuthor, parseMembership } from './http-models.ts';
 import { getAuthRevision, subscribeBasicAuth } from './basic-auth.ts';
 import { nextPostRevision, rememberPostRead } from './post-observation.ts';
 
@@ -26,16 +26,19 @@ export function parsePublicDetail(value: unknown): PublicDetailDto {
   const data = record(record(value).data);
   const item = record(data.debate);
   const category = record(item.category);
-  if (item.kind !== 'QUICK' && item.kind !== 'ENDLESS') invalidResponse();
+  const kind = roomKind(item.kind);
+  const spaceId = item.spaceId === undefined || item.spaceId === null ? undefined : id(item.spaceId);
+  if (kind === 'CUSTOM' && !spaceId) invalidResponse();
   if (item.status !== 'OPEN' && item.status !== 'CLOSED') invalidResponse();
   const participants = count(item.participantCount);
   if (count(data.participantCount) !== participants) invalidResponse();
   return {
-    id: id(item.id), kind: item.kind, title: string(item.title), content: string(item.content), status: item.status,
+    id: id(item.id), kind, title: string(item.title), content: string(item.content), status: item.status,
     category: { id: id(category.id), name: string(category.name), sortOrder: count(category.sortOrder) },
     createdAt: timestamp(item.createdAt), startedAt: nullableTime(item.startedAt), endsAt: nullableTime(item.endsAt),
     closedAt: nullableTime(item.closedAt), canceledAt: nullableTime(item.canceledAt), participantCount: participants,
     durationMinutes: item.durationMinutes === null ? null : count(item.durationMinutes),
+    ...(spaceId ? { spaceId, identityMode: groupIdentity(item.identityMode), resultVisibility: resultVisibility(item.resultVisibility) } : {}),
     myParticipation: data.myParticipation === null ? null : parseMembership(data.myParticipation),
   };
 }
@@ -43,12 +46,17 @@ export function parsePublicDetail(value: unknown): PublicDetailDto {
 function parsePost(value: unknown): PublicPostDto {
   const item = record(value);
   if (!['PRO', 'CON', 'NEUTRAL'].includes(string(item.stanceAtWrite)) || !['VISIBLE', 'FILTERED', 'DELETED'].includes(string(item.status))) invalidResponse();
-  const anonymousNo = count(item.anonymousNo);
-  if (anonymousNo === 0) invalidResponse();
+  const realName = item.identityMode === 'REAL_NAME';
+  const anonymousNo = realName && item.anonymousNo === null ? null : count(item.anonymousNo);
+  if (anonymousNo === 0 || (realName && anonymousNo !== null)) invalidResponse();
+  const authorDisplayName = realName && item.authorDisplayName != null ? string(item.authorDisplayName).trim() : '';
+  if (realName && item.status === 'VISIBLE' && !authorDisplayName) invalidResponse();
+  if (item.isAuthor !== undefined && typeof item.isAuthor !== 'boolean') invalidResponse();
   return {
     postId: id(item.postId), debateId: id(item.debateId), parentId: item.parentId === null ? null : id(item.parentId),
     rootId: item.rootId === null ? null : id(item.rootId), stanceAtWrite: item.stanceAtWrite as PublicPostDto['stanceAtWrite'],
-    status: item.status as PublicPostDto['status'], anonymousNo, content: string(item.content), createdAt: timestamp(item.createdAt), updatedAt: timestamp(item.updatedAt),
+    status: item.status as PublicPostDto['status'], anonymousNo, ...(authorDisplayName && item.status === 'VISIBLE' ? { authorDisplayName } : {}),
+    ...(typeof item.isAuthor === 'boolean' ? { isAuthor: item.isAuthor } : {}), content: string(item.content), createdAt: timestamp(item.createdAt), updatedAt: timestamp(item.updatedAt),
     upvoteCount: count(item.upvoteCount), downvoteCount: count(item.downvoteCount), persuasionCount: count(item.persuasionCount), replyCount: count(item.replyCount),
     references: parseReferences(item.references),
   };
@@ -93,7 +101,7 @@ export function getRecentPublicPost(debateId: string, postId: string): PublicPos
 }
 export function toOpinionCard(item: PublicPostDto): OpinionCardData {
   return {
-    id: item.postId, authorName: `익명 ${item.anonymousNo}`, stance: item.stanceAtWrite, content: item.content,
+    id: item.postId, authorName: opinionAuthor(item), ...(item.authorDisplayName ? { namedAuthor: true } : {}), stance: item.stanceAtWrite, content: item.content,
     createdAt: item.createdAt, upvotes: item.upvoteCount, downvotes: item.downvoteCount, replyCount: item.replyCount,
     ...(item.status === 'VISIBLE' ? { references: item.references } : { hidden: item.status }),
   };
@@ -123,7 +131,7 @@ export async function getPublicPosts(debateId: string, query: PublicPostQuery = 
   if (query.stance) search.set('stance', query.stance);
   if (query.cursor) search.set('cursor', query.cursor);
   try {
-    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/debates/${key}/posts?${search}`, { auth: 'public', signal }), key);
+    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/debates/${key}/posts?${search}`, { auth: 'optional', signal }), key);
     rememberPosts(page.items, readRevision); return page;
   } catch (error) { return readError(error); }
 }
@@ -133,7 +141,7 @@ export async function getPublicThread(debateId: string, parentId: string, cursor
   const search = new URLSearchParams();
   if (cursor) search.set('cursor', cursor);
   try {
-    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/posts/${parent}/thread${search.size ? `?${search}` : ''}`, { auth: 'public', signal }), debate, parent);
+    const page = parsePublicPosts(await apiRequest<unknown>(`/v1/posts/${parent}/thread${search.size ? `?${search}` : ''}`, { auth: 'optional', signal }), debate, parent);
     rememberPosts(page.items, readRevision); return page;
   } catch (error) { return readError(error); }
 }
@@ -198,7 +206,7 @@ function sourceQuotes(sources: unknown[]): SourceQuote[] | undefined {
 }
 export async function getPublicSummary(debateId: string, signal?: AbortSignal): Promise<Summary> {
   const key = routeId(debateId);
-  try { return parsePublicSummary(await apiRequest<unknown>(`/v1/debates/${key}/summary`, { auth: 'public', signal })); }
+  try { return parsePublicSummary(await apiRequest<unknown>(`/v1/debates/${key}/summary`, { auth: 'optional', signal })); }
   catch (error) { return readError(error); }
 }
 
@@ -227,7 +235,7 @@ export function parsePublicIssues(value: unknown): IssueMap {
 }
 export async function getPublicIssues(debateId: string, signal?: AbortSignal): Promise<IssueMap> {
   const key = routeId(debateId);
-  try { return parsePublicIssues(await apiRequest<unknown>(`/v1/debates/${key}/issues`, { auth: 'public', signal })); }
+  try { return parsePublicIssues(await apiRequest<unknown>(`/v1/debates/${key}/issues`, { auth: 'optional', signal })); }
   catch (error) { return readError(error); }
 }
 const COACH_REASONS = ['ATTACK', 'MOCKING', 'GENERALIZING', 'HOSTILE'] as const;

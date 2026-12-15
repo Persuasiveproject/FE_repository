@@ -72,7 +72,7 @@ export function OpinionCard({ item, disabled, canVote, canPersuade = canVote, on
   const voteDisabled = !!disabled || !canVote || votePending;
   const score = item.upvotes - item.downvotes;
   const side = item.stance === 'CON' ? 'right' : item.stance === 'NEUTRAL' ? 'center' : 'left';
-  const name = displayName(item.authorName);
+  const name = item.namedAuthor ? item.authorName : displayName(item.authorName);
   const tone = StanceColors[item.stance];
   const menuItems = [
     !hidden && onManageLinks ? { label: '근거 링크 관리', run: onManageLinks } : null,
@@ -81,11 +81,11 @@ export function OpinionCard({ item, disabled, canVote, canPersuade = canVote, on
   ].filter((entry): entry is { label: string; run: () => void; danger?: boolean } => !!entry);
   const showPersuade = !hidden && !!(persuade || onPersuaded) && !!canPersuade;
   return <View style={[styles.row, side === 'right' && styles.rowRight, side === 'center' && styles.rowCenter]}>
-   {side !== 'center' && <AnonAvatar authorName={item.authorName} size={reply ? 26 : 32} />}
+   {side !== 'center' && <AnonAvatar authorName={item.namedAuthor ? '' : item.authorName} size={reply ? 26 : 32} />}
    <View style={[styles.column, side === 'right' && styles.columnRight, side === 'center' && styles.columnCenter]}>
     <View style={[styles.header, side === 'right' && styles.headerRight]}>
       <Text style={[styles.stance, { color: tone.text }]}>{STANCE_LABEL[item.stance]}</Text>
-      <Text accessibilityLabel={`${name}, ${item.authorName}`} style={styles.meta}>{name}</Text>
+      <Text accessibilityLabel={item.namedAuthor ? name : `${name}, ${item.authorName}`} style={styles.meta}>{name}</Text>
       <Text style={styles.time}>{new Date(item.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
     </View>
     <View style={[styles.bubble, { backgroundColor: tone.tint }, side === 'right' ? styles.bubbleRight : side === 'left' ? styles.bubbleLeft : null]}>

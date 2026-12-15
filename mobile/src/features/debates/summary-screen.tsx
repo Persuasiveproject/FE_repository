@@ -28,8 +28,11 @@ function itemsOf(text: string) {
 }
 
 export default function SummaryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
   const { revision } = useSession();
+  return <SummaryContent key={revision} revision={revision} />;
+}
+function SummaryContent({ revision }: { revision: number }) {
+  const { id } = useLocalSearchParams<{ id: string }>();
   const loader = useCallback(() => withAuthRevision(revision, () => gateway.getSummary(id)), [id, revision]);
   const { resource, reload } = useFocusResource(loader);
   return <Page title="AI 요약">

@@ -21,13 +21,13 @@ function StancePicker({ value, onChange, disabled }: { value: Stance | ''; onCha
   return <View accessibilityRole="radiogroup" style={styles.picker}>
     <View style={styles.pair}>
       {(['PRO', 'CON'] as const).map((side) => { const on = value === side; const color = StanceColors[side];
-        return <Pressable key={side} accessibilityRole="radio" accessibilityState={{ selected: on, disabled }} disabled={disabled} onPress={() => onChange(side)}
+        return <Pressable key={side} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} aria-checked={on} disabled={disabled} onPress={() => onChange(side)}
           style={({ pressed }) => [styles.side, { borderColor: color.text, backgroundColor: on ? color.text : color.tint }, pressed && !on && styles.pressed]}>
           <Text style={[styles.sideLabel, { color: on ? AppColors.onPrimary : color.text }]}>{STANCE_LABEL[side]}</Text>
           {on && <Icon name="check" size={22} color="#FFFFFF" strokeWidth={2.6} />}
         </Pressable>; })}
     </View>
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected: value === 'NEUTRAL', disabled }} disabled={disabled} onPress={() => onChange('NEUTRAL')}
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: value === 'NEUTRAL', disabled }} aria-checked={value === 'NEUTRAL'} disabled={disabled} onPress={() => onChange('NEUTRAL')}
       style={({ pressed }) => [styles.neutral, value === 'NEUTRAL' && styles.neutralOn, pressed && styles.pressed]}>
       <Text style={[styles.neutralText, value === 'NEUTRAL' && styles.neutralTextOn]}>아직 모르겠어요 · 유보</Text>
     </Pressable>
@@ -64,7 +64,7 @@ function StanceForm({ debate, opinions, mode, selectedOpinionId, reload }: { deb
   if (mode === 'join' && debate.membership) return <><Notice>이미 참여 중입니다.</Notice><AppButton label="토론 보기" onPress={openRoom} /></>;
   return <>
     <View style={styles.head}>
-      <View style={styles.headMeta}><CategoryChip name={debate.category} size="md" /><Text style={styles.headKind}>{debate.type === 'ENDLESS' ? '끝장토론' : '간단토론'} · 손님 {debate.participants}명</Text></View>
+      <View style={styles.headMeta}><CategoryChip name={debate.category} size="md" /><Text style={styles.headKind}>{debate.kind} · 손님 {debate.participants}명</Text></View>
       <Text accessibilityRole="header" style={styles.headTitle}>{debate.title}</Text>
       {!!debate.description && <Text numberOfLines={3} style={styles.headBody}>{debate.description}</Text>}
     </View>

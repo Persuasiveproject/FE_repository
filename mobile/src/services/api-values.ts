@@ -1,4 +1,5 @@
 import { ApiError } from './api-client.ts';
+import type { GroupIdentity, GroupResultVisibility, RoomDebateKind } from '../types/core';
 
 // TypeScript 타입만 믿지 않고 서버에서 받은 실제 값을 확인합니다.
 export function invalidResponse(): never {
@@ -31,6 +32,21 @@ export function timestamp(value: unknown): string {
   return text;
 }
 export const nullableTime = (value: unknown) => value === null ? null : timestamp(value);
+export function roomKind(value: unknown): RoomDebateKind {
+  if (value !== 'QUICK' && value !== 'ENDLESS' && value !== 'CUSTOM') invalidResponse();
+  return value;
+}
+export function kindLabel(kind: RoomDebateKind) {
+  return kind === 'CUSTOM' ? '맞춤토론' : kind === 'QUICK' ? '간단토론' : '끝장토론';
+}
+export function groupIdentity(value: unknown): GroupIdentity {
+  if (value !== 'ANONYMOUS' && value !== 'REAL_NAME') invalidResponse();
+  return value;
+}
+export function resultVisibility(value: unknown): GroupResultVisibility {
+  if (value !== 'ALL_MEMBERS' && value !== 'MANAGERS_ONLY') invalidResponse();
+  return value;
+}
 export function nextCursor(value: unknown): string | null {
   if (value === null) return null;
   const cursor = string(value);

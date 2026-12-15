@@ -68,6 +68,7 @@ export default function MyScreen() {
     </View>
     <View style={[styles.stack, twoCol && styles.colRight]}>
     <Group title="내 활동">
+      {dataSource === 'api' && <MenuRow icon="user" label="그룹 토론" onPress={() => router.navigate('/account/groups')} />}
       <MenuRow icon="chat" label="참여한 토론" onPress={() => router.navigate('/joined')} />
       {!!gateway.listMyPosts && <MenuRow icon="reply" label="내가 쓴 글" onPress={() => router.navigate('/account/posts')} />}
       {!!gateway.listBookmarks && <MenuRow icon="bookmark" label="저장한 의견" onPress={() => router.navigate('/account/saved')} />}

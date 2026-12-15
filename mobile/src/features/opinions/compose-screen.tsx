@@ -74,11 +74,11 @@ function ComposeForm({ debate, parent, reply, title }: { debate: Debate; parent:
   return <Page title={title} footer={footer}>
     <Text numberOfLines={1} style={styles.debateTitle}>{debate.title}</Text>
     <View style={styles.me}>
-      <AnonAvatar authorName="" anonymousNo={debate.membership.anonymousNo ?? null} size={36} />
-      <Text style={styles.meTitle}>이 토론에서 나는 {debate.membership.anonymousNo ? displayName('', debate.membership.anonymousNo) : '익명'}</Text>
+      <AnonAvatar authorName="" anonymousNo={debate.identityMode === 'REAL_NAME' ? null : debate.membership.anonymousNo ?? null} size={36} />
+      <Text style={styles.meTitle}>{debate.identityMode === 'REAL_NAME' ? '그룹 표시 이름으로 작성해요' : `이 토론에서 나는 ${debate.membership.anonymousNo ? displayName('', debate.membership.anonymousNo) : '익명'}`}</Text>
       <Text style={[styles.stance, { color: StanceColors[stance].text }]}>{STANCE_LABEL[stance]}</Text>
     </View>
-    {parent && <View style={styles.parent}><Text style={styles.parentWho}>{displayName(parent.authorName, parent.anonymousNo)}에게 답글</Text><Text numberOfLines={4} style={styles.parentBody}>{parent.content}</Text></View>}
+    {parent && <View style={styles.parent}><Text style={styles.parentWho}>{parent.namedAuthor ? parent.authorName : displayName(parent.authorName, parent.anonymousNo)}에게 답글</Text><Text numberOfLines={4} style={styles.parentBody}>{parent.content}</Text></View>}
     {!parent && <OtherSide debateId={debate.id} mine={stance} />}
     <FormField label="한마디" value={content} onChangeText={(text) => { setContent(text); setCoach(null); }} maxLength={LIMITS.opinion} counter multiline
       placeholder="근거를 들어 생각을 적어 주세요" style={{ minHeight: 200 }} />

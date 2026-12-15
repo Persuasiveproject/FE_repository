@@ -114,9 +114,9 @@ function LoadedPosts({ debateId, parentId, stance, sort, firstPage, membership, 
         repliesExpanded={expanded.includes(item.postId)} onOpen={() => toggle(item.postId)} />
       {composer?.rootId === item.postId && <InlineReply debateId={debateId} parentId={item.postId} mention={composer.mention}
         onCancel={() => setComposer(null)}
-        onPosted={() => { setComposer(null); setExpanded((current) => current.includes(item.postId) ? current : [...current, item.postId]); setReplyKeys((keys) => ({ ...keys, [item.postId]: (keys[item.postId] ?? 0) + 1 })); }} />}
+        onPosted={() => { setItems((rows) => rows.map((row) => row.postId === item.postId ? { ...row, replyCount: row.replyCount + 1 } : row)); setComposer(null); setExpanded((current) => current.includes(item.postId) ? current : [...current, item.postId]); setReplyKeys((keys) => ({ ...keys, [item.postId]: (keys[item.postId] ?? 0) + 1 })); }} />}
       {expanded.includes(item.postId) && <ReplyList key={replyKeys[item.postId] ?? 0} debateId={debateId} rootId={item.postId} membership={membership} closed={closed}
-        persuasion={persuasion} onReplyTo={canReply ? (reply) => openComposer(item.postId, `@${displayName(`익명 ${reply.anonymousNo}`)} `) : undefined} />}
+        persuasion={persuasion} onReplyTo={canReply ? (reply) => openComposer(item.postId, `@${reply.authorDisplayName ?? (reply.anonymousNo === null ? '그룹 회원' : displayName(`익명 ${reply.anonymousNo}`))} `) : undefined} />}
   </View>;
   return <>
     {visible.length === 0 && (cursor !== null ? <Notice>해당 의견이 없어요.</Notice> : <View style={styles.emptyFeed}>

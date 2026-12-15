@@ -1,9 +1,12 @@
+import type { GroupIdentity, GroupResultVisibility, Membership, RoomDebateKind } from './core';
+
 export type ApiErrorBody = { error: { code: string; message: string; details?: unknown } };
 
 // BE develop e72c8a4의 JoinedDebateSerializer 기준입니다. UI Discussion과 구분합니다.
 export type JoinedDebateDto = {
   id: string;
-  kind: string;
+  kind: RoomDebateKind;
+  spaceId?: string;
   title: string;
   status: 'OPEN' | 'CLOSED';
   createdAt: string;
@@ -31,15 +34,17 @@ export type CategoriesResponse = { data: { categories: CategoryDto[] } };
 export type PublicHomeDto = { popularDebates: PublicDebateDto[]; recommendedDebates: PublicDebateDto[] };
 // 화면에서 사용하는 공개 상세 정보만 정의합니다. 이미지/인증 정보는 후속 연동 범위입니다.
 export type PublicDetailDto = {
-  id: string; kind: 'QUICK' | 'ENDLESS'; title: string; content: string; status: 'OPEN' | 'CLOSED';
+  id: string; kind: RoomDebateKind; title: string; content: string; status: 'OPEN' | 'CLOSED';
   category: CategoryDto; createdAt: string; startedAt: string | null; endsAt: string | null;
   closedAt: string | null; canceledAt: string | null; participantCount: number;
   durationMinutes: number | null;
-  myParticipation: import('./core').Membership | null;
+  myParticipation: Membership | null;
+  spaceId?: string; identityMode?: GroupIdentity; resultVisibility?: GroupResultVisibility;
 };
 export type PublicPostDto = {
   postId: string; debateId: string; parentId: string | null; rootId: string | null;
-  stanceAtWrite: 'PRO' | 'CON' | 'NEUTRAL'; status: 'VISIBLE' | 'FILTERED' | 'DELETED'; anonymousNo: number;
+  stanceAtWrite: 'PRO' | 'CON' | 'NEUTRAL'; status: 'VISIBLE' | 'FILTERED' | 'DELETED'; anonymousNo: number | null;
+  authorDisplayName?: string; isAuthor?: boolean;
   content: string; createdAt: string; updatedAt: string;
   upvoteCount: number; downvoteCount: number; persuasionCount: number; replyCount: number;
   references: import('./core').OpinionReference[];

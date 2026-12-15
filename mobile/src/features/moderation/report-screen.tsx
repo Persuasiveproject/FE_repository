@@ -20,7 +20,7 @@ export default function ReportScreen() {
   const { id, opinionId } = useLocalSearchParams<{ id: string; opinionId: string }>();
   const loader = useCallback(async () => {
     const [debate, opinion] = await Promise.all([gateway.getDebate(id), gateway.getOpinion(id, opinionId).catch(() => null)]);
-    return { title: debate.title, author: opinion ? displayName(opinion.authorName, opinion.anonymousNo) : null };
+    return { title: debate.title, author: opinion ? (opinion.namedAuthor ? opinion.authorName : displayName(opinion.authorName, opinion.anonymousNo)) : null };
   }, [id, opinionId]);
   const { resource, reload } = useFocusResource(loader);
   return <RequireSession><ResourceContent resource={resource} reload={reload}>{(target) =>

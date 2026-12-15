@@ -13,6 +13,7 @@ import { PublicOpinionFeed } from '@/features/opinions/public-opinion-feed';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { getPublicDetail } from '@/services/public-debate-api';
 import { useServerClock } from '@/hooks/use-server-clock';
+import { kindLabel } from '@/services/api-values';
 import type { PublicDetailDto } from '@/types/api';
 import { DetailAside } from './detail-aside';
 import { IssueChips } from './issue-map';
@@ -22,8 +23,11 @@ import { useWide } from '@/hooks/use-wide';
 
 // 휴대폰 첫 화면에 의견이 보이도록: 머리 한 덩어리, 내 입장은 칩, 부가 정보는 한 줄 칩(누르면 펼침), 행동 버튼은 아래 고정.
 export default function ApiDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
   const { revision } = useSession();
+  return <ApiDetailContent key={revision} revision={revision} />;
+}
+function ApiDetailContent({ revision }: { revision: number }) {
+  const { id } = useLocalSearchParams<{ id: string }>();
   const loader = useCallback(() => withAuthRevision(revision, () => getPublicDetail(id)), [id, revision]);
   const { resource, reload } = useFocusResource(loader);
   if (resource.status === 'success') return <ApiDetailBody key={`${resource.data.id}/${revision}`} debate={resource.data} onChanged={reload} />;
@@ -40,7 +44,7 @@ function ApiDetailBody({ debate, onChanged }: { debate: PublicDetailDto; onChang
   const closed = debate.status === 'CLOSED' || clock?.isReadOnly === true;
   const canWrite = writable && !closed;
   const wide = useWide();
-  const kind = debate.kind === 'ENDLESS' ? '끝장토론' : '간단토론';
+  const kind = `${debate.spaceId ? '그룹 · ' : ''}${kindLabel(debate.kind)}`;
   const remaining = closed ? '토론 종료' : clock === null ? '서버 시간 확인 중' : clock.remainingSeconds === null ? '마감 시간 미정'
     : remainingTime(new Date(clock.serverNow + clock.remainingSeconds * 1000).toISOString(), clock.serverNow);
   const membership = debate.myParticipation;
@@ -58,8 +62,8 @@ function ApiDetailBody({ debate, onChanged }: { debate: PublicDetailDto; onChang
       kind={kind} remaining={remaining} participants={debate.participantCount} membership={membership} />
     {!!error && <><ErrorNotice message={`서버 시간 확인 실패: ${error}`} /><AppButton label="서버 시간 다시 확인" onPress={reload} /></>}
     {closed && <Notice>종료된 토론이에요.</Notice>}
-    {wide && debate.kind === 'ENDLESS' && <IssueChips debateId={id} myStance={membership?.currentStance} />}
-    {!wide && <InfoChips debateId={id} endless={debate.kind === 'ENDLESS'} membership={membership} onChangeStance={canWrite ? () => setChanging(true) : undefined} />}
+    {wide && debate.kind !== 'QUICK' && <IssueChips debateId={id} myStance={membership?.currentStance} />}
+    {!wide && <InfoChips debateId={id} endless={debate.kind !== 'QUICK'} membership={membership} onChangeStance={canWrite ? () => setChanging(true) : undefined} />}
     <PublicOpinionFeed key={`${id}/${revision}`} debateId={id} membership={membership} closed={!canWrite} hideSummaryEntry onStanceChanged={onChanged} focus={params.open ? { id: params.open, reply: params.reply === '1' } : undefined} />
     <StanceDialog visible={changing} debateId={id} membership={membership} onClose={() => setChanging(false)} onChanged={() => { setChanging(false); onChanged(); }} />
   </Page>;

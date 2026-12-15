@@ -3,6 +3,7 @@ import { useSession } from '@/features/session/session-provider';
 import { opinionReactions } from '@/services/opinion-reactions';
 import { getPostReadRevision } from '@/services/post-observation';
 import { getAuthRevision } from '@/services/basic-auth';
+import { ownsOpinion } from '@/services/http-models';
 import type { PublicPostDto } from '@/types/api';
 import type { Membership } from '@/types/core';
 import type { OpinionReaction } from '@/types/opinion-reaction';
@@ -12,7 +13,7 @@ export function useOpinionReaction(post: PublicPostDto, membership: Membership |
   const { profile, revision } = useSession();
   useSyncExternalStore(opinionReactions.subscribe, opinionReactions.getVersion, serverVersion);
   const target = { debateId: post.debateId, postId: post.postId, parentId: post.parentId };
-  const access = { signedIn: !!profile, participant: !!membership, own: !!membership && membership.anonymousNo === post.anonymousNo, closed };
+  const access = { signedIn: !!profile, participant: !!membership, own: ownsOpinion(post, membership), closed };
   useEffect(() => {
     opinionReactions.observe({ debateId: post.debateId, postId: post.postId, parentId: post.parentId }, { upvoteCount: post.upvoteCount, downvoteCount: post.downvoteCount }, getPostReadRevision(post));
   }, [post, revision]);

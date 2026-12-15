@@ -39,13 +39,13 @@ async function loadQuotes(id: string): Promise<Quote[]> {
     const pages = await Promise.all(sides.map((stance) => getPublicPosts(id, { sort: 'upvotes', stance }).catch(() => null)));
     return pages.flatMap((page, i) => {
       const top = page?.items[0];
-      return top ? [{ stance: sides[i], content: top.content, authorName: `익명 ${top.anonymousNo}`, anonymousNo: top.anonymousNo }] : [];
+      return top ? [{ stance: sides[i], content: top.content, authorName: `익명 ${top.anonymousNo}`, anonymousNo: top.anonymousNo ?? undefined }] : [];
     });
   }
   const opinions = await gateway.listOpinions(id).catch(() => []);
   return sides.flatMap((stance) => {
     const top = opinions.filter((o) => o.stance === stance).sort((a, b) => b.upvotes - a.upvotes)[0];
-    return top ? [{ stance, content: top.content, authorName: top.authorName, anonymousNo: top.anonymousNo }] : [];
+    return top ? [{ stance, content: top.content, authorName: top.authorName, anonymousNo: top.anonymousNo ?? undefined }] : [];
   });
 }
 

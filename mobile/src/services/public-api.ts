@@ -1,6 +1,6 @@
 import { apiRequest } from './api-client.ts';
-import { count, id, invalidResponse, nextCursor, nullableTime, record, string, timestamp } from './api-values.ts';
-import type { CategoriesResponse, CategoryDto, PublicDebateDto, PublicDebatesQuery, PublicDebatesResponse } from '../types/api';
+import { count, id, invalidResponse, kindLabel, nextCursor, nullableTime, record, roomKind, string, timestamp } from './api-values.ts';
+import type { CategoriesResponse, CategoryDto, JoinedDebateDto, JoinedDebatesResponse, PublicDebateDto, PublicDebatesQuery, PublicDebatesResponse } from '../types/api';
 import type { Discussion } from '../types/discussion';
 
 export function parseCategories(value: unknown): CategoriesResponse {
@@ -13,13 +13,19 @@ export function parseCategories(value: unknown): CategoriesResponse {
   return { data: { categories } };
 }
 export function parsePublicDebateItems(value: unknown): PublicDebateDto[] {
+  return debateItems(value, false) as PublicDebateDto[];
+}
+type DebateListItem = JoinedDebateDto & Pick<PublicDebateDto, 'topOpinions' | 'todayParticipantCount'>;
+function debateItems(value: unknown, includeGroups: boolean): DebateListItem[] {
   if (!Array.isArray(value)) invalidResponse();
-  return value.map((entry): PublicDebateDto => {
+  return value.map((entry): DebateListItem => {
     const item = record(entry);
-    if (item.kind !== 'QUICK' && item.kind !== 'ENDLESS') invalidResponse();
+    const kind = roomKind(item.kind);
+    const spaceId = item.spaceId === undefined || item.spaceId === null ? undefined : id(item.spaceId);
+    if ((!includeGroups && spaceId) || (kind === 'CUSTOM' && !spaceId)) invalidResponse();
     if (item.status !== 'OPEN' && item.status !== 'CLOSED') invalidResponse();
     return {
-      id: id(item.id), kind: item.kind, title: string(item.title), status: item.status,
+      id: id(item.id), kind, ...(spaceId ? { spaceId } : {}), title: string(item.title), status: item.status,
       createdAt: timestamp(item.createdAt), categoryId: id(item.categoryId),
       participantCount: count(item.participantCount), opinionCount: count(item.opinionCount), viewCount: count(item.viewCount),
       startedAt: nullableTime(item.startedAt), endsAt: nullableTime(item.endsAt),
@@ -44,6 +50,12 @@ export function parsePublicDebates(value: unknown): PublicDebatesResponse {
   return { data: { debates: parsePublicDebateItems(data.debates) }, meta: { nextCursor: nextCursor(meta.nextCursor) } };
 }
 
+export function parseJoinedDebates(value: unknown): JoinedDebatesResponse {
+  const envelope = record(value);
+  const data = record(envelope.data);
+  return { data: { debates: debateItems(data.debates, true) }, meta: { nextCursor: nextCursor(record(envelope.meta).nextCursor) } };
+}
+
 export async function getPublicCategories(signal?: AbortSignal): Promise<CategoryDto[]> {
   const response = await apiRequest<unknown>('/v1/categories', { auth: 'public', signal });
   return parseCategories(response).data.categories;
@@ -59,14 +71,14 @@ export async function getPublicDebates(query: PublicDebatesQuery = {}, signal?: 
   return parsePublicDebates(response);
 }
 
-export function toDiscussion(item: PublicDebateDto, categories: CategoryDto[]): Discussion {
+export function toDiscussion(item: DebateListItem, categories: CategoryDto[]): Discussion {
   return {
     id: item.id,
     category: categories.find((category) => category.id === item.categoryId)?.name ?? '분류 미확인',
     title: item.title,
     // #15에는 본문 요약이 없습니다. 설명이나 현재 입장을 예시 값으로 채우지 않습니다.
     description: '', participants: item.participantCount, opinionCount: item.opinionCount,
-    kind: item.kind === 'QUICK' ? '간단토론' : '끝장토론', status: item.status, endsAt: item.endsAt, startedAt: item.startedAt ?? item.createdAt,
+    kind: kindLabel(item.kind), ...(item.spaceId ? { spaceId: item.spaceId } : {}), status: item.status, endsAt: item.endsAt, startedAt: item.startedAt ?? item.createdAt,
     ...(item.todayParticipantCount !== undefined ? { todayJoins: item.todayParticipantCount } : {}),
     ...(item.topOpinions ? { topQuotes: (['PRO', 'CON'] as const).flatMap((stance) => item.topOpinions![stance] ? [{ stance, content: item.topOpinions![stance]!.content }] : []) } : {}),
   };

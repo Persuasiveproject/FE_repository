@@ -12,11 +12,13 @@ import { Icon } from '@/components/ui/icon';
 import { AppColors, AppControl, AppSpacing, AppTypography, StanceColors } from '@/constants/theme';
 import { STANCE_LABEL, timeLeft } from '@/features/core/rules';
 import { useFocusResource } from '@/hooks/use-focus-resource';
-import { gateway } from '@/services/gateway';
+import { dataSource, gateway } from '@/services/gateway';
+import { useSession } from '@/features/session/session-provider';
 import type { JoinedDebateCard, MyPost } from '@/types/core';
 
 export default function JoinedScreen() {
-  return <Page title="참여 중" back={false} tab full><RequireSession><Joined /></RequireSession></Page>;
+  const { revision } = useSession();
+  return <Page title="참여 중" back={false} tab full><RequireSession><Joined key={revision} /></RequireSession></Page>;
 }
 
 // 내가 쓴 글에서 토론별로 받은 공감·답글을 모아 한 줄 소식을 만든다(서버가 준 숫자만 쓴다).
@@ -51,6 +53,7 @@ function Joined() {
         <Icon name="right" size={16} color={AppColors.text} strokeWidth={2} />
       </PressScale>
     </View>}
+    {dataSource === 'api' && <AppButton label="내 그룹 토론 보기" onPress={() => router.navigate('/account/groups')} />}
     <PastDebates />
   </>}</ResourceContent>;
 }
@@ -63,7 +66,7 @@ function OpenRow({ item, news, now }: { item: JoinedDebateCard; news: string; no
   return <PressScale accessibilityRole="button" accessibilityLabel={`${item.title}, ${news}`} onPress={() => router.navigate({ pathname: '/discussions/[id]', params: { id: String(item.id) } })}
     style={styles.row}>
     <View style={styles.metaRow}>
-      <Text style={styles.meta}>{item.category} · {item.kind} · {timeLeft(item.endsAt ?? null)}</Text>
+      <Text style={styles.meta}>{item.spaceId ? '그룹 · ' : ''}{item.category} · {item.kind} · {timeLeft(item.endsAt ?? null)}</Text>
       {stance && <Text style={[styles.stance, { color: StanceColors[stance].text }]}>{STANCE_LABEL[stance]}</Text>}
     </View>
     <Text numberOfLines={2} style={styles.title}>{item.title}</Text>
