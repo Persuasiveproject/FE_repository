@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /business
+
+Sitemap: https://yeongup.shop/s/sitemap.xml

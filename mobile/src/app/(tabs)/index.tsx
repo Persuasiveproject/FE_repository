@@ -26,6 +26,7 @@ import { getPublicPosts } from '@/services/public-debate-api';
 import type { Stance, TrendPoint } from '@/types/core';
 import type { Discussion } from '@/types/discussion';
 import { timeLeft } from '@/features/core/rules';
+import { HomeStories } from '@/features/stories/story-parts';
 
 type Quote = { stance: Stance; content: string; authorName: string; anonymousNo?: number };
 
@@ -330,6 +331,7 @@ export default function HomeScreen() {
             </>}
             </>}
             <RecentResult divider={<View style={styles.divider} />} />
+            <HomeStories divider={<View style={styles.divider} />} />
           </>}
         </ScrollView>
       </View>

@@ -1,7 +1,9 @@
 name: Android APK
 
-# main에 mobile 변경이 머지되거나 Actions 탭에서 직접 실행하면 설치용 APK를 만든다.
-# Expo 계정 없이 GitHub 러너의 Android SDK로 빌드하고, 결과는 실행 화면의 Artifacts(app-release-apk)에서 받는다.
+# main에 mobile 변경이 머지되거나 Actions 탭에서 직접 실행하면
+# 1) 설치용 APK를 만들고(Artifacts의 app-release-apk),
+# 2) 저장소 변수 EAS_PROJECT_ID와 비밀값 EXPO_TOKEN이 있으면 같은 코드를 실시간 업데이트(OTA)로 올린다.
+# 업데이트는 네이티브 지문(fingerprint)이 같은 APK에만 적용된다. 라이브러리·앱 설정이 바뀌면 새 APK를 깔아야 한다.
 on:
   workflow_dispatch:
   push:
@@ -17,9 +19,13 @@ jobs:
         working-directory: mobile
     env:
       EXPO_PUBLIC_DATA_SOURCE: api
-      EXPO_PUBLIC_API_BASE_URL: https://dev-api.yeongup.shop
+      EXPO_PUBLIC_API_BASE_URL: https://api.yeongup.shop
       EXPO_PUBLIC_KAKAO_REST_API_KEY: 9f2ccb6bd63f60e9034ab114483b6fbd
       NODE_ENV: production
+      # 두 작업(APK, OTA)이 같은 앱 설정으로 지문을 계산해야 업데이트가 APK에 맞는다.
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_OWNER: ${{ vars.EXPO_OWNER }}
+      EAS_UPDATE_CHANNEL: main
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,3 +48,32 @@ jobs:
           name: app-release-apk
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
+
+  ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: ${{ vars.EAS_PROJECT_ID != '' }}
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_DATA_SOURCE: api
+      EXPO_PUBLIC_API_BASE_URL: https://api.yeongup.shop
+      EXPO_PUBLIC_KAKAO_REST_API_KEY: 9f2ccb6bd63f60e9034ab114483b6fbd
+      NODE_ENV: production
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_OWNER: ${{ vars.EXPO_OWNER }}
+      EAS_UPDATE_CHANNEL: main
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Publish update to channel main
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual' }}
+        run: npx --yes eas-cli@latest update --channel main --platform android --message "$(printf '%s' "$COMMIT_MESSAGE" | head -n 1)" --non-interactive

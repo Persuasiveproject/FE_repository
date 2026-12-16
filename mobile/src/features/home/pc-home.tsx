@@ -17,6 +17,7 @@ import { getOpenDebateOverview, getPublicCategories, getPublicDebates, toDiscuss
 import { getNotifications } from '@/services/remaining-api';
 import type { MyPost } from '@/types/core';
 import type { Discussion } from '@/types/discussion';
+import { HomeStories } from '@/features/stories/story-parts';
 
 const open = (id: string | number) => router.navigate({ pathname: '/discussions/[id]', params: { id: String(id) } });
 
@@ -50,6 +51,7 @@ export function PcHome({ popular }: { popular: Discussion[] }) {
         <HomeAnnouncement rail />
         <MyRail />
         <RecentResultMini />
+        <HomeStories limit={3} style={styles.mini} />
       </View>
     </View>
   </ScrollView>;
