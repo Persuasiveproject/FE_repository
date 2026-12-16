@@ -8,6 +8,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { Body, Caption, Heading, Panel } from '@/components/ui/content-blocks';
 import { STANCES, STANCE_LABEL } from '@/features/core/rules';
 import { TransitionChart } from './transition-chart';
+import { StoryLink } from '@/features/stories/story-parts';
 import { STANCE_COLOR } from '@/features/opinions/opinion-card';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { gateway } from '@/services/gateway';
@@ -17,6 +18,7 @@ export default function ResultsScreen() {
   const loader = useCallback(async () => ({ debate: await gateway.getDebate(id), results: await gateway.getResults(id) }), [id]);
   const { resource, reload } = useFocusResource(loader);
   return <Page title="최종 통계" footer={<AppButton label="토론 내용 다시보기" onPress={() => router.replace({ pathname: '/discussions/[id]', params: { id } })} />}>
+    <StoryLink debateId={String(id)} />
     <ResourceContent resource={resource} reload={reload}>{({ debate, results }) => <>
       <Panel><Caption>토론 종료</Caption><Heading>{debate.title}</Heading></Panel>
       <Panel><Body>누적 참여자 {results.total}명</Body><Body>의견 {results.opinionCount}개 · 답글 {results.replyCount}개</Body></Panel>

@@ -24,6 +24,7 @@ import { CategoryFilter } from './category-filter';
 import { PopularPanel } from '@/components/side-panel';
 import { useTablet, useWide } from '@/hooks/use-wide';
 import { DebateTile, TwoColumns } from '@/components/debate-tile';
+import { HomeStories } from '@/features/stories/story-parts';
 
 // 기존 데모 목록의 카드·필터 스타일을 사용하고 데이터 조회만 서버에 연결합니다.
 type ListHeader = { title?: string; back?: boolean };
@@ -105,6 +106,7 @@ export default function ApiListScreen({ title = '토론 목록', back = true }: 
               <TextTabs value={status} onChange={setStatus} options={[{ value: 'OPEN', label: '문 연 토론' }, { value: 'CLOSED', label: '문 닫은 토론' }]} />
               <TextTabs value={kind} onChange={setKind} options={[{ value: 'ALL', label: '전체' }, { value: 'ENDLESS', label: '끝장' }, { value: 'QUICK', label: '간단' }]} />
             </View>
+            {status === 'CLOSED' && !search && <HomeStories limit={3} style={styles.stories} />}
             <ApiResults key={JSON.stringify([search, categoryId, status, kind])} categories={categories} search={search} categoryId={categoryId} status={status} kind={kind}
               onCategory={setCategoryId} />
           </View>
@@ -115,6 +117,7 @@ export default function ApiListScreen({ title = '토론 목록', back = true }: 
             options={[{ value: 'OPEN/ALL', label: '문 연' }, { value: 'OPEN/ENDLESS', label: '끝장' }, { value: 'OPEN/QUICK', label: '간단' }, { value: 'CLOSED/ALL', label: '문 닫은' }]} /></View>
           <TopicPicker categories={categories} value={categoryId} onChange={setCategoryId} />
           </View>
+          {status === 'CLOSED' && !search && <HomeStories limit={3} style={styles.stories} />}
           <ApiResults key={JSON.stringify([search, categoryId, status, kind])} categories={categories} search={search} categoryId={categoryId} status={status} kind={kind}
             onCategory={setCategoryId} />
         </View>}</ResourceContent>
@@ -183,6 +186,7 @@ function EmptyResults({ categories, query }: { categories: CategoryDto[]; query:
 }
 
 const styles = StyleSheet.create({
+  stories: { paddingVertical: 8, marginBottom: 8 },
   topicRow: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.sm },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: AppSpacing.sm },
   filterCol: { gap: AppSpacing.lg },

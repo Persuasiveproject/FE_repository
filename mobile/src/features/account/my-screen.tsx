@@ -91,6 +91,7 @@ export default function MyScreen() {
     </Group>
     <Group title="설정">
       <MenuRow icon="gear" label="설정" onPress={() => router.navigate('/account/settings')} />
+      {dataSource === 'api' && <MenuRow icon="trend" label="기업 데이터 서비스" onPress={() => router.navigate('/business')} />}
     </Group>
     </View>
   </View></RequireSession></Page>;

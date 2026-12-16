@@ -64,6 +64,10 @@ function LoadedNotifications({ firstPage, unreadOnly, setFilter }: { firstPage: 
     }
     // 취소한 토론은 더 이상 공개 상세가 없으므로 제목은 알림 자체에 남긴다.
     if (!item.targetId || item.type === 'DEBATE_CANCELED') return null;
+    if (item.type === 'STORY_PUBLISHED' && item.targetType === 'STORY') {
+      router.navigate({ pathname: '/stories/[id]', params: { id: item.targetId } });
+      return null;
+    }
     if (item.type === 'REPLY' && item.targetType === 'OPINION') return replyDestination(item.targetId);
     return item.targetType === 'DEBATE' ? { id: item.targetId } : null;
   }, (params) => {
