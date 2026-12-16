@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Dialog } from '@/components/ui/dialog';
@@ -18,7 +19,7 @@ const CLAMP_CHARS = 90;
 function ClampedText({ text, style }: { text: string; style: object }) {
   const [open, setOpen] = useState(false);
   const long = text.length > CLAMP_CHARS || text.split('\n').length > 4;
-  return <Pressable accessibilityRole={long ? 'button' : undefined} accessibilityState={long ? { expanded: open } : undefined} disabled={!long} onPress={() => setOpen((value) => !value)}>
+  return <Pressable accessibilityRole={long ? 'button' : undefined} aria-expanded={long ? open : undefined} accessibilityState={long ? { expanded: open } : undefined} disabled={!long} onPress={() => setOpen((value) => !value)}>
     <Text numberOfLines={open || !long ? undefined : 4} style={style}>{text}</Text>
     {long && <Text style={styles.moreText}>{open ? '접기' : '더보기'}</Text>}
   </Pressable>;
@@ -97,19 +98,19 @@ export function OpinionCard({ item, disabled, canVote, canPersuade = canVote, on
       {!onVote && <View style={styles.action}><Icon name="arrowUp" size={14} color={AppColors.textSecondary} strokeWidth={2} />
         <Text accessibilityLabel={`공감 ${item.upvotes}`} style={styles.actionLabel}>{item.upvotes}</Text></View>}
       {onVote && <View style={styles.votes}>
-        <Pressable accessibilityRole="button" accessibilityLabel={countsUnavailable ? '공감 · 표수 확인 중' : `공감 · ${item.upvotes}개`} accessibilityState={{ disabled: voteDisabled, selected: item.myVote === 'UP', busy: votePending }}
+        <Pressable accessibilityRole="button" accessibilityLabel={countsUnavailable ? '공감 · 표수 확인 중' : `공감 · ${item.upvotes}개`} aria-pressed={item.myVote === 'UP'} accessibilityState={{ disabled: voteDisabled, selected: item.myVote === 'UP', busy: votePending }}
           disabled={voteDisabled} onPress={() => { haptic.tap(); onVote('UP'); }} hitSlop={4}
           style={({ pressed }) => [styles.vote, item.myVote === 'UP' && styles.voteOn, (pressed || voteDisabled) && styles.dim]}>
           <Icon name="arrowUp" size={15} color={item.myVote === 'UP' ? AppColors.surface : AppColors.textSecondary} strokeWidth={2.2} />
         </Pressable>
         <Text accessibilityLabel={countsUnavailable ? '표수 확인 중' : `현재 표수 ${score}, 공감 ${item.upvotes}개, 비공감 ${item.downvotes}개`} accessibilityLiveRegion="polite" style={styles.score}>{countsUnavailable ? '…' : score}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={countsUnavailable ? '비공감 · 표수 확인 중' : `비공감 · ${item.downvotes}개`} accessibilityState={{ disabled: voteDisabled, selected: item.myVote === 'DOWN', busy: votePending }}
+        <Pressable accessibilityRole="button" accessibilityLabel={countsUnavailable ? '비공감 · 표수 확인 중' : `비공감 · ${item.downvotes}개`} aria-pressed={item.myVote === 'DOWN'} accessibilityState={{ disabled: voteDisabled, selected: item.myVote === 'DOWN', busy: votePending }}
           disabled={voteDisabled} onPress={() => { haptic.tap(); onVote('DOWN'); }} hitSlop={4}
           style={({ pressed }) => [styles.vote, item.myVote === 'DOWN' && styles.voteOn, (pressed || voteDisabled) && styles.dim]}>
           <Icon name="arrowDown" size={15} color={item.myVote === 'DOWN' ? AppColors.surface : AppColors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       </View>}
-      {showPersuade && <Pressable accessibilityRole="button" accessibilityLabel="영업 · 이 의견에 설득됐어요" accessibilityState={{ disabled: !!disabled, expanded: persuade?.open }}
+      {showPersuade && <Pressable accessibilityRole="button" accessibilityLabel="영업 · 이 의견에 설득됐어요" aria-expanded={persuade?.open} accessibilityState={{ disabled: !!disabled, expanded: persuade?.open }}
         disabled={!!disabled} onPress={persuade ? (persuade.open ? persuade.onCancel : persuade.onOpen) : onPersuaded} style={({ pressed }) => [styles.action, persuade?.open && styles.actionOn, (pressed || disabled) && styles.dim]}>
         <Text style={[styles.actionLabel, persuade?.open && styles.actionLabelOn]}>영업{persuade?.count ? ` ${persuade.count}` : ''}</Text>
       </Pressable>}
@@ -117,7 +118,7 @@ export function OpinionCard({ item, disabled, canVote, canPersuade = canVote, on
         style={({ pressed }) => [styles.action, (pressed || disabled) && styles.dim]}>
         <Text style={styles.actionLabel}>답글</Text>
       </Pressable>}
-      {bookmark && <Pressable accessibilityRole="button" accessibilityLabel={bookmark.on ? '저장 취소' : '이 의견 저장'} accessibilityState={{ selected: bookmark.on, busy: bookmark.pending }}
+      {bookmark && <Pressable accessibilityRole="button" accessibilityLabel={bookmark.on ? '저장 취소' : '이 의견 저장'} aria-pressed={bookmark.on} accessibilityState={{ selected: bookmark.on, busy: bookmark.pending }}
         disabled={bookmark.pending} onPress={bookmark.toggle} style={({ pressed }) => [styles.action, (pressed || bookmark.pending) && styles.dim]}>
         <Icon name="bookmark" size={15} color={bookmark.on ? AppColors.text : AppColors.textSecondary} filled={bookmark.on} />
       </Pressable>}
@@ -126,7 +127,7 @@ export function OpinionCard({ item, disabled, canVote, canPersuade = canVote, on
         <Icon name="more" size={18} color={AppColors.textSecondary} />
       </Pressable>}
     </View>}
-    {!hidden && onOpen && item.replyCount > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: repliesExpanded }} onPress={onOpen}
+    {!hidden && onOpen && item.replyCount > 0 && <Pressable accessibilityRole="button" aria-expanded={!!repliesExpanded} accessibilityState={{ expanded: repliesExpanded }} onPress={onOpen}
       style={({ pressed }) => [styles.repliesToggle, side === 'right' && styles.repliesRight, pressed && styles.dim]}>
       <Text style={styles.repliesText}>답글 {item.replyCount}개</Text>
       <Icon name={repliesExpanded ? 'chevronUp' : 'down'} size={14} color={AppColors.text} strokeWidth={2.2} />
@@ -145,8 +146,8 @@ export function OpinionCard({ item, disabled, canVote, canPersuade = canVote, on
     <Dialog visible={reportOpen} title="의견 신고" onClose={() => setReportOpen(false)}>
       {reportState.done ? <Text style={styles.body}>신고했어요.</Text>
         : !gateway.reportOpinion ? <Text style={styles.body}>아직 신고를 접수할 수 없어요.</Text>
-        : <View accessibilityRole="radiogroup" style={styles.reasons}>
-          {REPORT_REASONS.map((label) => <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: reason === label }}
+        : <View accessibilityRole="radiogroup" accessibilityLabel="신고 사유" style={styles.reasons}>
+          {REPORT_REASONS.map((label) => <Pressable key={label} accessibilityRole="radio" {...checkedState(reason === label)}
             onPress={() => setReason(label)} style={[styles.reason, reason === label && styles.reasonOn]}>
             <Text style={[styles.reasonText, reason === label && styles.reasonTextOn]}>{label}</Text>
           </Pressable>)}

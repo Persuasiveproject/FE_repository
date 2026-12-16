@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ResourceContent } from '@/components/resource-content';
 import { AppButton } from '@/components/ui/app-button';
 import { CategoryChip } from '@/components/ui/category-chip';
 import { Icon } from '@/components/ui/icon';
@@ -12,7 +13,7 @@ import { HomeAnnouncement } from '@/features/announcements/home-announcement';
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { dataSource, gateway } from '@/services/gateway';
-import { getPublicCategories, getPublicDebates, toDiscussion } from '@/services/public-api';
+import { getOpenDebateOverview, getPublicCategories, getPublicDebates, toDiscussion } from '@/services/public-api';
 import { getNotifications } from '@/services/remaining-api';
 import type { MyPost } from '@/types/core';
 import type { Discussion } from '@/types/discussion';
@@ -28,20 +29,22 @@ const SPOTLIGHT_MIN = 10;
 export function PcHome({ popular }: { popular: Discussion[] }) {
   const spot = popular.find((item) => item.participants >= SPOTLIGHT_MIN) ?? popular[0];
   const loader = useCallback(async () => {
-    const [categories, page] = await Promise.all([getPublicCategories(), getPublicDebates({ status: 'OPEN' })]);
-    return page.data.debates.map((item) => toDiscussion(item, categories));
+    const [categories, page] = await Promise.all([getPublicCategories(), getOpenDebateOverview()]);
+    return { open: page.items.map((item) => toDiscussion(item, categories)), limited: page.limited };
   }, []);
-  const { resource } = useFocusResource(loader);
-  const open = resource.status === 'success' ? resource.data : [];
+  const { resource, reload } = useFocusResource(loader);
   return <ScrollView contentContainerStyle={styles.page}>
     <View style={styles.inner}>
       <View style={styles.main}>
         {spot && <Spotlight discussion={spot} />}
-        <View style={styles.pair}>
-          <ClosingSoon items={open} />
-          <TodayMovers items={open} />
-        </View>
-        <TopicBrowser items={open} loading={resource.status === 'loading'} />
+        <ResourceContent resource={resource} reload={reload}>{({ open, limited }) => <>
+          {limited && <AppButton label={`최근 진행 중인 토론 ${open.length}개 기준 · 전체 보기`} onPress={() => router.navigate('/discussions')} />}
+          <View style={styles.pair}>
+            <ClosingSoon items={open} />
+            <TodayMovers items={open} />
+          </View>
+          <TopicBrowser items={open} />
+        </>}</ResourceContent>
       </View>
       <View style={styles.rail}>
         <HomeAnnouncement rail />
@@ -88,7 +91,7 @@ function TodayMovers({ items }: { items: Discussion[] }) {
 }
 
 // 주제별로 보기: 주제 칩(열린 토론 수)을 고르면 그 주제 토론만 펼친다.
-function TopicBrowser({ items, loading }: { items: Discussion[]; loading: boolean }) {
+function TopicBrowser({ items }: { items: Discussion[] }) {
   const topics = useMemo(() => {
     const count = new Map<string, number>();
     for (const item of items) count.set(item.category, (count.get(item.category) ?? 0) + 1);
@@ -99,7 +102,6 @@ function TopicBrowser({ items, loading }: { items: Discussion[]; loading: boolea
   const rows = items.filter((item) => item.category === topic).sort((a, b) => b.participants - a.participants);
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.blockHeading}>주제별로 보기</Text>
-    {loading && <Text style={styles.note}>불러오는 중</Text>}
     <View style={styles.topicChips}>{topics.map(([name, count]) => { const on = name === topic;
       return <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setPicked(name)}
         style={[styles.topicChip, on && styles.topicChipOn]}>

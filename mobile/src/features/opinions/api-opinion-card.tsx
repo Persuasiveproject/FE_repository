@@ -54,5 +54,8 @@ let bookmarkLoad: Promise<unknown> | null = null;
 bookmarks.subscribe(() => { if (!bookmarks.loaded()) bookmarkLoad = null; });
 function loadBookmarksOnce() {
   if (bookmarks.loaded() || bookmarkLoad || !gateway.listBookmarks) return;
-  bookmarkLoad = gateway.listBookmarks().catch(() => undefined);
+  const pending = gateway.listBookmarks().catch(() => undefined);
+  bookmarkLoad = pending;
+  // 실패 시 다음 카드에서 다시 시도한다. 이전 세션의 요청이 새 요청을 지우지 않게 한다.
+  void pending.finally(() => { if (bookmarkLoad === pending) bookmarkLoad = null; });
 }

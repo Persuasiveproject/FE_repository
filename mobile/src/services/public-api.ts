@@ -1,5 +1,5 @@
 import { apiRequest } from './api-client.ts';
-import { count, id, invalidResponse, nextCursor, nullableTime, record, string, timestamp } from './api-values.ts';
+import { count, id, invalidResponse, nextCursor, opinionText, nullableTime, record, string, timestamp } from './api-values.ts';
 import type { CategoriesResponse, CategoryDto, PublicDebateDto, PublicDebatesQuery, PublicDebatesResponse } from '../types/api';
 import type { Discussion } from '../types/discussion';
 
@@ -33,7 +33,7 @@ function topOpinions(raw: Record<string, unknown>) {
   const side = (value: unknown) => {
     if (value == null) return null;
     const entry = record(value);
-    return { postId: id(entry.postId), content: string(entry.content), upvoteCount: count(entry.upvoteCount) };
+    return { postId: id(entry.postId), content: opinionText(entry.content), upvoteCount: count(entry.upvoteCount) };
   };
   return { PRO: side(raw.PRO), CON: side(raw.CON) };
 }
@@ -76,4 +76,19 @@ export function appendDebatePage(items: PublicDebateDto[], page: PublicDebatesRe
   if (page.meta.nextCursor !== null && requestedCursors.includes(page.meta.nextCursor)) invalidResponse();
   // 페이지 사이에 항목이 겹쳐도 카드/React key가 중복되지 않게 최신 응답으로 갱신합니다.
   return [...new Map([...items, ...page.data.debates].map((item) => [item.id, item])).values()];
+}
+
+// PC 홈의 집계는 첫 페이지에서 끝나지 않는다. 대규모 목록은 요청 수를 제한하고 화면에 범위를 명시한다.
+export async function getOpenDebateOverview() {
+  const requested: string[] = [];
+  let items: PublicDebateDto[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < 10; i++) {
+    const page = await getPublicDebates({ status: 'OPEN', cursor });
+    items = appendDebatePage(items, page, requested);
+    if (page.meta.nextCursor === null) return { items, limited: false };
+    cursor = page.meta.nextCursor;
+    requested.push(cursor);
+  }
+  return { items, limited: true };
 }

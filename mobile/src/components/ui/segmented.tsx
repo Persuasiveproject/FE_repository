@@ -1,3 +1,4 @@
+import { tabState } from '@/components/ui/choice-state';
 import { useState } from 'react';
 import { type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
@@ -18,7 +19,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   return <View accessibilityRole="tablist" style={styles.track} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
     {cell > 0 && <Animated.View style={[styles.thumb, thumb]} />}
     {options.map((option) => { const on = option.value === value;
-      return <Pressable key={option.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.value)} style={styles.cell}>
+      return <Pressable key={option.value} accessibilityRole="tab" {...tabState(on)} onPress={() => onChange(option.value)} style={styles.cell}>
         <Text numberOfLines={1} style={[styles.label, on && styles.labelOn]}>{option.label}{option.count ? ` ${option.count}` : ''}</Text>
       </Pressable>; })}
   </View>;

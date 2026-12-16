@@ -1,3 +1,4 @@
+import { tabState } from '@/components/ui/choice-state';
 import { router, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -21,7 +22,7 @@ export function SideNav({ variant }: { variant: 'rail' | 'sidebar' }) {
     {ITEMS.map((item) => {
       const active = item.match(path);
       const tint = active ? AppColors.text : AppColors.textFaint;
-      return <Pressable key={item.href} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={item.label}
+      return <Pressable key={item.href} accessibilityRole="tab" {...tabState(active)} accessibilityLabel={item.label}
         onPress={() => router.navigate(item.href)}
         style={({ pressed }) => [sidebar ? styles.rowItem : styles.railItem, active && styles.active, pressed && styles.pressed]}>
         <Icon name={item.icon} size={24} color={tint} strokeWidth={active ? 2.2 : 1.8} />

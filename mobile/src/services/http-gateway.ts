@@ -2,9 +2,9 @@ import { requestShop } from './shop.ts';
 import { apiOrigin, apiRequest, ApiError } from './api-client.ts';
 import { clearBasicAuth, commitBasicAuth, getAuthRevision, getBasicSession, isTokenSession, makeBasicHeader, newOperationKey, subscribeBasicAuth } from './basic-auth.ts';
 import { DomainError, type AppGateway } from './app-gateway.ts';
-import { count, id, invalidResponse, record, string, timestamp } from './api-values.ts';
+import { count, id, invalidResponse, nextCursor, opinionText, record, string, timestamp } from './api-values.ts';
 import { parseMembership, parseProfile, parseResults, stance, toDebate, toOpinion } from './http-models.ts';
-import { getPublicCategories, getPublicDebates, parsePublicDebates, toDiscussion } from './public-api.ts';
+import { getPublicCategories, getPublicDebates, parsePublicDebateItems, toDiscussion } from './public-api.ts';
 import { getPublicDetail, getPublicIssues, getPublicPosts, getPublicSummary, getPublicThread, getRecentPublicPost, parseCoach } from './public-debate-api.ts';
 import { fetchDraft, patchDraft, type DraftDto } from './remaining-api.ts';
 import type { AuthResult, AuthTerm, CreateDebateInput, Demographic, Profile, SavedDraft } from '../types/core';
@@ -14,7 +14,7 @@ import { opinionReactions } from './opinion-reactions.ts';
 function toMyPost(value: unknown) {
   const post = record(value);
   return { id: id(post.postId), debateId: id(post.debateId), parentId: post.parentId === null ? null : id(post.parentId),
-    stance: stance(post.stanceAtWrite), content: string(post.content), createdAt: timestamp(post.createdAt),
+    stance: stance(post.stanceAtWrite), content: opinionText(post.content), createdAt: timestamp(post.createdAt),
     upvotes: count(post.upvoteCount), replyCount: count(post.replyCount), hidden: post.status !== 'VISIBLE',
     anonymousNo: typeof post.anonymousNo === 'number' && post.anonymousNo > 0 ? post.anonymousNo : null };
 }
@@ -29,11 +29,12 @@ function parseDemographic(value: unknown): Demographic {
 }
 const CREDIT_LABELS: Record<string, string> = {
   SIGNUP_BONUS: '가입 축하', PERSUASION_REWARD: '내 의견이 영업에 성공', REWARD: '토론 보상', REPORT_PENALTY: '신고 처리로 감점',
+  REJOIN_RESTORE: '재가입 복구', MODERATION_PENALTY: '신고 처리로 감점', PERSUASION_RECLAIM: '영업 보상 회수',
 };
 const COIN_LABELS: Record<string, string> = {
   SHOP_PURCHASE: '상점 · 프로필 아이콘 구매',
   PURCHASE: '코인 구매', AD_REWARD: '광고 보상', DEBATE_CREATE: '토론 개설', REWARD: '토론 보상',
-  SIGNUP_BONUS: '가입 축하 코인', ADMIN_GRANT: '운영자 지급', REFUND: '환불',
+  SIGNUP_BONUS: '가입 축하 코인', ADMIN_GRANT: '운영자 지급', REFUND: '환불', WEEKLY_REFILL: '주간 코인 충전',
 };
 type DraftOperation = { draftId?: string; publishKey: string; signature: string; uncertain?: boolean; editUncertain?: boolean; draft?: SavedDraft; publishStarted?: boolean; published?: boolean };
 // 객체 속성 순서에 의존하지 않고 서버로 보내는 값으로 같은 편집인지 판단합니다.
@@ -46,7 +47,8 @@ export function createHttpGateway(): AppGateway {
   // 계정 변경/로그아웃/401이면 이전 계정의 상태와 재시도 기록도 버립니다.
   subscribeBasicAuth(() => { profile = null; keys.clear(); drafts.clear(); });
   // 로그인·가입 응답: 회원이면 토큰을 세션에 넣고, 처음이면 가입표를 돌려준다.
-  function authResult(value: unknown): AuthResult {
+  function authResult(revision: number, value: unknown): AuthResult {
+    ensureRevision(revision);
     const data = record(record(value).data);
     if (data.status === 'SIGNUP_REQUIRED') {
       if (data.method !== 'PHONE' && data.method !== 'KAKAO') invalidResponse();
@@ -54,7 +56,6 @@ export function createHttpGateway(): AppGateway {
     }
     if (data.status !== 'LOGGED_IN' || typeof data.accessToken !== 'string' || !data.accessToken) invalidResponse();
     const next = parseProfile({ data: data.user });
-    const revision = getAuthRevision();
     commitBasicAuth({ origin: apiOrigin(), memberId: next.id, authorization: `Bearer ${data.accessToken}` }, revision);
     profile = next;
     return { status: 'LOGGED_IN', profile: next };
@@ -65,6 +66,26 @@ export function createHttpGateway(): AppGateway {
   function requireRevision() {
     if (!getBasicSession()) throw new ApiError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
     return getAuthRevision();
+  }
+  // 내 활동 화면은 전체 목록을 사용한다. 모든 페이지를 확인한 후에만 북마크·지갑 상태를 반영한다.
+  async function memberRows(path: string, field: string, revision: number) {
+    const seen = new Set<string>();
+    const rows = new Map<string, unknown>();
+    let url = path;
+    for (;;) {
+      ensureRevision(revision);
+      const page = record(await apiRequest<unknown>(url, { auth: 'required' }));
+      ensureRevision(revision);
+      const items = record(page.data)[field];
+      if (!Array.isArray(items)) invalidResponse();
+      for (const item of items) rows.set(id(record(item)[field === 'posts' ? 'postId' : 'id']), item);
+      const cursor = page.meta === undefined ? null : nextCursor(record(page.meta).nextCursor);
+      if (cursor === null) return [...rows.values()];
+      // 잘못된 서버 커서로 요청이 무한 반복되거나 일부만 전체로 표시되는 것을 막는다.
+      if (seen.has(cursor) || seen.size >= 99) invalidResponse();
+      seen.add(cursor);
+      url = path + (path.includes('?') ? '&' : '?') + new URLSearchParams({ cursor });
+    }
   }
   async function draftBody(input: CreateDebateInput, revision: number) {
     const category = (await getPublicCategories()).find((item) => item.name === input.category);
@@ -149,6 +170,7 @@ export function createHttpGateway(): AppGateway {
         }
       }
       const categories = await getPublicCategories();
+      ensureRevision(revision);
       const ids = categories.filter((item) => input.interests.includes(item.name)).map((item) => item.id);
       await apiRequest<unknown>('/v1/me/interests', { auth: 'required', method: 'PUT', body: { categoryIds: ids } });
       ensureRevision(revision);
@@ -160,13 +182,15 @@ export function createHttpGateway(): AppGateway {
       ensureRevision(revision);
     },
     async deleteAccount() {
+      const revision = requireRevision();
       await apiRequest<unknown>('/v1/me', { auth: 'required', method: 'DELETE' });
-      clearBasicAuth(); profile = null;
+      clearBasicAuth(revision);
     },
     async signOut() {
+      const revision = getAuthRevision();
       // 토큰 로그인은 서버에서도 무효로 한다. 실패해도(만료·오프라인) 이 기기에서는 로그아웃한다.
       if (isTokenSession()) { try { await apiRequest<unknown>('/v1/auth/logout', { auth: 'required', method: 'POST' }); } catch { /* 무시 */ } }
-      clearBasicAuth(); profile = null;
+      clearBasicAuth(revision);
     },
     async requestPhoneCode(phoneNumber) {
       const data = record(record(await apiRequest<unknown>('/v1/auth/phone/code', { auth: 'public', method: 'POST', body: { phoneNumber } })).data);
@@ -174,10 +198,10 @@ export function createHttpGateway(): AppGateway {
         devCode: typeof data.devCode === 'string' ? data.devCode : null };
     },
     async verifyPhoneCode(phoneNumber, code) {
-      return authResult(await apiRequest<unknown>('/v1/auth/phone/verify', { auth: 'public', method: 'POST', body: { phoneNumber, code } }));
+      return authResult(getAuthRevision(), await apiRequest<unknown>('/v1/auth/phone/verify', { auth: 'public', method: 'POST', body: { phoneNumber, code } }));
     },
     async signInKakao(code, redirectUri) {
-      return authResult(await apiRequest<unknown>('/v1/auth/kakao', { auth: 'public', method: 'POST', body: { code, redirectUri } }));
+      return authResult(getAuthRevision(), await apiRequest<unknown>('/v1/auth/kakao', { auth: 'public', method: 'POST', body: { code, redirectUri } }));
     },
     async getTerms() {
       const data = record(record(await apiRequest<unknown>('/v1/terms', { auth: 'public' })).data);
@@ -189,17 +213,20 @@ export function createHttpGateway(): AppGateway {
       });
     },
     async completeSignup(input) {
-      const result = authResult(await apiRequest<unknown>('/v1/auth/signup', { auth: 'public', method: 'POST',
+      const result = authResult(getAuthRevision(), await apiRequest<unknown>('/v1/auth/signup', { auth: 'public', method: 'POST',
         body: { signupToken: input.signupToken, nickname: input.nickname.trim(), agreedTermIds: input.agreedTermIds } }));
       if (result.status !== 'LOGGED_IN') invalidResponse();
       if (input.interests.length) {
         // 관심 주제는 가입 직후 따로 저장한다. 실패해도 가입은 끝났으니 마이 페이지에서 다시 고를 수 있다.
+        const revision = getAuthRevision();
         try {
           const categories = await getPublicCategories();
+          ensureRevision(revision);
           const ids = categories.filter((item) => input.interests.includes(item.name)).map((item) => item.id);
           await apiRequest<unknown>('/v1/me/interests', { auth: 'required', method: 'PUT', body: { categoryIds: ids } });
+          ensureRevision(revision);
           return await gateway.getSession() ?? result.profile;
-        } catch { return result.profile; }
+        } catch { ensureRevision(revision); return result.profile; }
       }
       return result.profile;
     },
@@ -210,9 +237,9 @@ export function createHttpGateway(): AppGateway {
     async getDebate(debateId) { return toDebate(await getPublicDetail(debateId)); },
     async listJoined(status) {
       const revision = getAuthRevision();
-      const [value, categories] = await Promise.all([apiRequest<unknown>(`/v1/me/debates?status=${status}`, { auth: 'required' }), getPublicCategories()]);
+      const [value, categories] = await Promise.all([memberRows(`/v1/me/debates?status=${status}`, 'debates', revision), getPublicCategories()]);
       ensureRevision(revision);
-      return parsePublicDebates(value).data.debates.map((item) => ({ ...toDiscussion(item, categories), id: item.id }));
+      return parsePublicDebateItems(value).map((item) => ({ ...toDiscussion(item, categories), id: item.id }));
     },
     async createDebate(input: CreateDebateInput, requestId) {
       const revision = requireRevision();
@@ -254,6 +281,15 @@ export function createHttpGateway(): AppGateway {
       // 게시 결과가 불명확한 작업의 원래 내용/키는 덮어쓰지 않습니다.
       if (!operation.publishStarted) { operation.draft = draft; operation.signature = draftSignature(draft.input); operation.editUncertain = false; }
       return copyDraft(draft);
+    },
+    async listSavedDrafts() {
+      const revision = requireRevision();
+      const rows = await memberRows('/v1/me/drafts', 'drafts', revision);
+      ensureRevision(revision);
+      return rows.map((value) => {
+        const row = record(value);
+        return { id: id(row.id), title: string(row.title), category: string(row.category), createdAt: timestamp(row.createdAt) };
+      });
     },
     getSavedDrafts() {
       requireRevision();
@@ -379,10 +415,8 @@ export function createHttpGateway(): AppGateway {
     },
     async listBookmarks() {
       const revision = getAuthRevision();
-      const body = await apiRequest<unknown>('/v1/me/bookmarks', { auth: 'required' });
+      const posts = await memberRows('/v1/me/bookmarks', 'posts', revision);
       ensureRevision(revision);
-      const posts = record(record(body).data).posts;
-      if (!Array.isArray(posts)) invalidResponse();
       const items = posts.map(toMyPost);
       bookmarks.replace(items.map((item) => item.id));
       return items;
@@ -436,18 +470,14 @@ export function createHttpGateway(): AppGateway {
     },
     async listMyPosts() {
       const revision = getAuthRevision();
-      const body = await apiRequest<unknown>('/v1/me/posts', { auth: 'required' });
+      const posts = await memberRows('/v1/me/posts', 'posts', revision);
       ensureRevision(revision);
-      const posts = record(record(body).data).posts;
-      if (!Array.isArray(posts)) invalidResponse();
       return posts.map(toMyPost);
     },
     async getCreditHistory() {
       const revision = getAuthRevision();
-      const body = await apiRequest<unknown>('/v1/me/credits/history', { auth: 'required' });
+      const entries = await memberRows('/v1/me/credits/history', 'histories', revision);
       ensureRevision(revision);
-      const entries = record(record(body).data).histories;
-      if (!Array.isArray(entries)) invalidResponse();
       return entries.map((value) => {
         const entry = record(value);
         const amount = Number(string(entry.amount));
@@ -471,15 +501,13 @@ export function createHttpGateway(): AppGateway {
     },
     async getWallet() {
       const revision = getAuthRevision();
-      const [wallet, history] = await Promise.all([
+      const [wallet, entries] = await Promise.all([
         apiRequest<unknown>('/v1/me/wallet', { auth: 'required' }),
-        apiRequest<unknown>('/v1/me/coin-transactions', { auth: 'required' }),
+        memberRows('/v1/me/coin-transactions', 'transactions', revision),
       ]);
       ensureRevision(revision);
       const balance = count(record(record(wallet).data).coinBalance);
       if (profile) profile = { ...profile, coins: balance };
-      const entries = record(record(history).data).transactions;
-      if (!Array.isArray(entries)) invalidResponse();
       return { balance, transactions: entries.map((value) => {
         const entry = record(value);
         if (typeof entry.amount !== 'number' || !Number.isSafeInteger(entry.amount)) invalidResponse();

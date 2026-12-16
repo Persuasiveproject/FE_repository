@@ -1,3 +1,4 @@
+import { tabState } from '@/components/ui/choice-state';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -53,7 +54,7 @@ function SummaryBody({ debateId, summary, reload }: { debateId: string; summary:
     {sections.length === 0 && <Notice>아직 요약이 없어요.</Notice>}
     {sections.length > 1 && <View accessibilityRole="tablist" style={styles.tabs}>
       {sections.map((section) => { const on = section.side === current?.side; const color = StanceColors[section.side];
-        return <Pressable key={section.side} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setSide(section.side)}
+        return <Pressable key={section.side} accessibilityRole="tab" {...tabState(on)} onPress={() => setSide(section.side)}
           style={[styles.tab, on && { backgroundColor: color.tint, borderColor: color.text }]}>
           <Text style={[styles.tabText, { color: on ? color.text : AppColors.textSecondary }]}>{STANCE_SHORT[section.side]} {section.items.length}</Text>
         </Pressable>; })}

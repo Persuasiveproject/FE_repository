@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '@/components/ui/app-button';
@@ -22,7 +23,7 @@ export function StanceDialog({ visible, debateId, membership, onClose, onChanged
   const close = () => { setPicked(null); mutation.reset(); onClose(); };
   const option = (side: Stance, big: boolean) => {
     const on = picked === side; const mine = current === side; const tone = StanceColors[side];
-    return <Pressable key={side} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: mine }} disabled={mine || mutation.pending}
+    return <Pressable key={side} accessibilityRole="radio" {...checkedState(on, mine || mutation.pending)} disabled={mine || mutation.pending}
       onPress={() => { haptic.select(); setPicked(side); }}
       style={[big ? styles.big : styles.small, { backgroundColor: on ? tone.text : big ? tone.tint : AppColors.soft, borderColor: on ? tone.text : 'transparent' }, mine && styles.mine]}>
       <Text style={[big ? styles.bigText : styles.smallText, { color: on ? AppColors.onPrimary : big ? tone.text : AppColors.textSecondary }]}>{STANCE_LABEL[side]}</Text>
@@ -31,7 +32,7 @@ export function StanceDialog({ visible, debateId, membership, onClose, onChanged
   };
   return <Dialog visible={visible} title="입장 바꾸기" onClose={close}>
     <Text style={styles.now}>지금 입장 · <Text style={{ color: StanceColors[current].text, fontWeight: '800' }}>{STANCE_LABEL[current]}</Text></Text>
-    <View accessibilityRole="radiogroup" style={styles.group}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="바꿀 입장" style={styles.group}>
       <View style={styles.pair}>{(['PRO', 'CON'] as const).map((side) => option(side, true))}</View>
       {option('NEUTRAL', false)}
     </View>

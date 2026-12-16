@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -78,7 +79,7 @@ function SignupForm({ signupToken, method }: { signupToken: string; method: 'PHO
           {resource.data.categories.map((name) => {
             const on = interests.includes(name);
             const full = !on && interests.length >= MAX_INTERESTS;
-            return <Pressable key={name} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: full }} disabled={full}
+            return <Pressable key={name} accessibilityRole="checkbox" {...checkedState(on, full)} disabled={full}
               onPress={() => setInterests((current) => toggle(current, name))} style={[styles.chip, on && styles.chipOn, full && styles.chipOff]}>
               <Text style={[styles.chipText, on && styles.chipTextOn]}>{name}</Text>
             </Pressable>;
@@ -89,18 +90,18 @@ function SignupForm({ signupToken, method }: { signupToken: string; method: 'PHO
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>약관 동의</Text>
         {terms.length === 0 && <Text style={styles.caption}>동의할 약관이 아직 등록되지 않았어요.</Text>}
-        {terms.length > 0 && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: allAgreed }}
+        {terms.length > 0 && <Pressable accessibilityRole="checkbox" {...checkedState(allAgreed || (agreed.length ? 'mixed' : false))}
           onPress={() => setAgreed(allAgreed ? [] : terms.map((term) => term.id))} style={[styles.termRow, styles.allRow]}>
           <Check on={allAgreed} /><Text style={styles.allText}>모두 동의</Text>
         </Pressable>}
         {terms.map((term) => <View key={term.id}>
           <View style={styles.termRow}>
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreed.includes(term.id) }}
+            <Pressable accessibilityRole="checkbox" {...checkedState(agreed.includes(term.id))}
               onPress={() => setAgreed((current) => toggle(current, term.id))} style={styles.termMain}>
               <Check on={agreed.includes(term.id)} />
               <Text style={styles.termText}><Text style={term.isRequired ? styles.req : styles.opt}>{term.isRequired ? '필수' : '선택'}</Text>  {TERM_TITLE[term.type] ?? term.type}</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${TERM_TITLE[term.type] ?? term.type} 내용 보기`} hitSlop={8}
+            <Pressable accessibilityRole="button" accessibilityLabel={`${TERM_TITLE[term.type] ?? term.type} 내용 보기`} aria-expanded={open === term.id} hitSlop={8}
               onPress={() => setOpen(open === term.id ? null : term.id)}>
               <Text style={styles.view}>{open === term.id ? '접기' : '보기'}</Text>
             </Pressable>

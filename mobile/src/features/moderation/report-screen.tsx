@@ -1,3 +1,4 @@
+import { checkedState } from '@/components/ui/choice-state';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -76,8 +77,8 @@ function ReportFlow({ debateId, opinionId, title, author }: { debateId: string; 
       <Text numberOfLines={2} style={styles.cardTitle}>{title}</Text>
       {author && <Text style={styles.small}>{author}의 의견</Text>}
     </View>
-    <View accessibilityRole="radiogroup">
-      {REASONS.map((label) => <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: reason === label }}
+    <View accessibilityRole="radiogroup" accessibilityLabel="신고 사유">
+      {REASONS.map((label) => <Pressable key={label} accessibilityRole="radio" {...checkedState(reason === label)}
         onPress={() => setReason(label)} style={({ pressed }) => [styles.reason, pressed && styles.pressed]}>
         <Text style={[styles.reasonText, reason === label && styles.reasonOn]}>{label}</Text>
         <View style={[styles.radio, reason === label && styles.radioOn]}>{reason === label && <View style={styles.dot} />}</View>

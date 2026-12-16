@@ -1,3 +1,4 @@
+import { tabState } from '@/components/ui/choice-state';
 import { Tabs, TabList, TabTrigger, TabSlot, TabTriggerSlotProps, TabListProps } from 'expo-router/ui';
 import { router } from 'expo-router';
 import { Pressable, Text, View, StyleSheet } from 'react-native';
@@ -36,7 +37,7 @@ export function TabButton({
 }: TabTriggerSlotProps & { icon: keyof typeof icons }) {
   const tint = isFocused ? AppColors.text : AppColors.textFaint;
   return (
-    <Pressable {...props} accessibilityRole="tab" accessibilityState={{ selected: !!isFocused }}
+    <Pressable {...props} accessibilityRole="tab" {...tabState(!!isFocused)}
       style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
       <Icon name={icons[icon]} size={26} color={tint} strokeWidth={isFocused ? 2.2 : 1.8} />
       <Text style={[styles.label, { color: tint }, isFocused && styles.labelActive]}>{children}</Text>
