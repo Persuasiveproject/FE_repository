@@ -8,11 +8,11 @@ import { PressScale } from '@/components/ui/press-scale';
 import { AppColors, AppTypography, StanceColors } from '@/constants/theme';
 import { STANCE_LABEL, timeLeft } from '@/features/core/rules';
 import { TrendChart } from '@/features/debates/trend-card';
+import { HomeAnnouncement } from '@/features/announcements/home-announcement';
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { dataSource, gateway } from '@/services/gateway';
 import { getPublicCategories, getPublicDebates, toDiscussion } from '@/services/public-api';
-import { getPublicPosts } from '@/services/public-debate-api';
 import { getNotifications } from '@/services/remaining-api';
 import type { MyPost } from '@/types/core';
 import type { Discussion } from '@/types/discussion';
@@ -44,6 +44,7 @@ export function PcHome({ popular }: { popular: Discussion[] }) {
         <TopicBrowser items={open} loading={resource.status === 'loading'} />
       </View>
       <View style={styles.rail}>
+        <HomeAnnouncement rail />
         <MyRail />
         <RecentResultMini />
       </View>
@@ -60,7 +61,7 @@ function ClosingSoon({ items }: { items: Discussion[] }) {
     <Text accessibilityRole="header" style={styles.blockHeading}>곧 문 닫아요</Text>
     {rows.length === 0 && <Text style={styles.note}>마감이 가까운 토론이 없어요</Text>}
     {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, ${timeLeft(row.endsAt)}`} onPress={() => open(row.id)}
-      style={({ hovered }: { hovered?: boolean }) => [styles.closeRow, hovered && styles.trHover]}>
+      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.closeRow, hovered && styles.trHover]}>
       <Text style={styles.closeTime}>{(timeLeft(row.endsAt) ?? '').replace(' 남음', '')}</Text>
       <View style={styles.flex}>
         <Text numberOfLines={1} style={styles.rowTitleText}>{row.title}</Text>
@@ -78,7 +79,7 @@ function TodayMovers({ items }: { items: Discussion[] }) {
     <Text accessibilityRole="header" style={styles.blockHeading}>오늘 손님이 몰린 토론</Text>
     {rows.length === 0 && <Text style={styles.note}>오늘 새로 들어온 손님이 아직 없어요</Text>}
     {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, 오늘 ${row.todayJoins}명`} onPress={() => open(row.id)}
-      style={({ hovered }: { hovered?: boolean }) => [styles.moveRow, hovered && styles.trHover]}>
+      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.moveRow, hovered && styles.trHover]}>
       <Text numberOfLines={1} style={[styles.rowTitleText, styles.flex]}>{row.title}</Text>
       <View style={styles.moveTrack}><View style={[styles.moveBar, { width: `${Math.max(8, ((row.todayJoins ?? 0) / max) * 100)}%` }]} /></View>
       <Text style={styles.moveNum}>+{row.todayJoins}</Text>
@@ -106,7 +107,7 @@ function TopicBrowser({ items, loading }: { items: Discussion[]; loading: boolea
       </Pressable>; })}</View>
     <View style={styles.topicList}>
       {rows.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} onPress={() => open(row.id)}
-        style={({ hovered }: { hovered?: boolean }) => [styles.topicRow, hovered && styles.trHover]}>
+        style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.topicRow, hovered && styles.trHover]}>
         <View style={styles.flex}>
           <Text numberOfLines={1} style={styles.rowTitleText}>{row.title}</Text>
           {!!row.description && <Text numberOfLines={1} style={styles.metaText}>{row.description}</Text>}
@@ -198,7 +199,7 @@ function MyRail() {
       <Text style={styles.railTitle}>내 참여 중 {data ? <Text style={styles.count}>{data.joined.length}</Text> : null}</Text>
       {data?.joined.length === 0 && <Text style={styles.note}>참여 중인 토론이 없어요</Text>}
       {data?.joined.slice(0, 8).map((item) => { const stance = item.membership?.currentStance;
-        return <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item.id)} style={({ hovered }: { hovered?: boolean }) => [styles.railRow, hovered && styles.trHover]}>
+        return <Pressable key={item.id} accessibilityRole="button" onPress={() => open(item.id)} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.railRow, hovered && styles.trHover]}>
           <View style={styles.railRowHead}>
             <Text numberOfLines={1} style={styles.railRowTitle}>{item.title}</Text>
             {stance && <Text style={[styles.railStance, { color: StanceColors[stance].text }]}>{STANCE_LABEL[stance]}</Text>}

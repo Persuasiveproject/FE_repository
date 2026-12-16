@@ -28,6 +28,7 @@ const cases = [
   ['/discussions/1/events', '내 입장 변경 이력'],
   ['/account/profile', '프로필 수정'],
   ['/account/coins', '코인 관리'],
+  ['/account/shop', '코인 상점'],
   ['/account/credits', '크레딧과 배지'],
   ['/account/notifications', '알림'],
 ];

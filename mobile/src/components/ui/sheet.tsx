@@ -11,8 +11,8 @@ const EASE = { duration: 200, easing: Easing.out(Easing.cubic) };
 // 아래에서 올라오는 창. 모든 창은 같은 높이(화면의 55%)로 열린다. 내용이 짧으면 버튼은 내용 바로 아래에 붙는다.
 // expandable이면 손잡이를 끌어올려 전체 화면으로 키울 수 있다.
 // 끌어내리거나 바깥을 누르면 닫힌다.
-export function Sheet({ visible, title, onClose, children, expandable = false, footer }: {
-  visible: boolean; title: string; onClose: () => void; children: ReactNode; expandable?: boolean; footer?: ReactNode;
+export function Sheet({ visible, title, dialogLabel, onClose, children, expandable = false, footer }: {
+  visible: boolean; title: string; dialogLabel?: string; onClose: () => void; children: ReactNode; expandable?: boolean; footer?: ReactNode;
 }) {
   const screen = Dimensions.get('window').height;
   const full = screen * 0.9;
@@ -42,9 +42,9 @@ export function Sheet({ visible, title, onClose, children, expandable = false, f
     });
   const sized = useAnimatedStyle(() => ({ height: height.value, transform: [{ translateY: offset.value }] }));
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+  return <Modal visible={visible} aria-label={dialogLabel} transparent animationType="fade" onRequestClose={close}>
     <GestureHandlerRootView style={styles.root}>
-      <Pressable accessibilityLabel="닫기" style={styles.backdrop} onPress={close} />
+      <Pressable accessibilityRole={dialogLabel ? 'button' : undefined} accessibilityLabel="닫기" style={styles.backdrop} onPress={close} />
       <Animated.View accessibilityViewIsModal style={[styles.sheet, expandable ? sized : [{ minHeight: half, maxHeight: full }, slide]]}>
         <GestureDetector gesture={drag}>
           <View style={styles.grab}>

@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { HomeAnnouncement } from '@/features/announcements/home-announcement';
 import { useSession } from '@/features/session/session-provider';
 import { withAuthRevision } from '@/services/basic-auth';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
@@ -257,7 +258,7 @@ export default function HomeScreen() {
   // 웹은 위쪽 메뉴(TopNav)가 머리 역할을 한다. 앱(가로 태블릿)은 로고·알림·검색 머리를 그대로 둔다.
   if (wide) return <SafeAreaView style={styles.wideSafe} edges={Platform.OS === 'web' ? ['left', 'right'] : ['top', 'left', 'right']}>
     {Platform.OS !== 'web' && <ScreenHeader title="영업중" brand right={search} />}
-    {data ? <PcHome popular={data.popular} /> : <View style={styles.panel}>{states}</View>}
+    {data ? <PcHome popular={data.popular} /> : <View style={styles.panel}>{resource.status === 'error' && <HomeAnnouncement />}{states}</View>}
   </SafeAreaView>;
 
   return (
@@ -265,6 +266,7 @@ export default function HomeScreen() {
       <View style={[styles.frame, tablet && styles.frameTablet]}>
         <ScreenHeader title="영업중" brand right={search} />
         <ScrollView contentContainerStyle={styles.content}>
+          <HomeAnnouncement />
           {states}
           {data && <>
             {/* 홈의 중심은 끝장토론: 손님 많은 토론을 옆으로 넘겨 보고, 바로 아래에 간단토론(있을 때)과 관심 주제 추천을 둔다. */}
