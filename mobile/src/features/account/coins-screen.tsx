@@ -1,5 +1,7 @@
+import { router } from 'expo-router';
 import { useCallback } from 'react';
 import { Page } from '@/components/page';
+import { AppButton } from '@/components/ui/app-button';
 import { RequireSession } from '@/components/require-session';
 import { ResourceContent } from '@/components/resource-content';
 import { StyleSheet, Text, View } from 'react-native';
@@ -21,6 +23,7 @@ export default function CoinsScreen() {
   return <Page title="코인 관리"><RequireSession>
     <ResourceContent resource={resource} reload={reload}>{(wallet) => <>
       <Panel><Heading>{wallet.balance} 코인</Heading></Panel>
+      <AppButton label="코인 상점" onPress={() => router.navigate('/account/shop')} />
       <Heading>코인 받는 방법</Heading>
       {/* 서버 규칙과 같다: accounts/registration.py SIGNUP_COINS, economy/weekly_refill.py WEEKLY_BALANCE(월 0시 타이머), debates/rewards.py, debates/publish.py PUBLISH_COST */}
       <Panel>

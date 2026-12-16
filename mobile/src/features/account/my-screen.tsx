@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Page } from '@/components/page';
@@ -10,6 +10,7 @@ import { useFocusResource } from '@/hooks/use-focus-resource';
 import { useTablet, useWide } from '@/hooks/use-wide';
 import { dataSource, gateway } from '@/services/gateway';
 import { getNotifications } from '@/services/remaining-api';
+import { ProfileIcon } from './profile-icon';
 
 function MenuRow({ icon, label, value, onPress }: { icon: IconName; label: string; value?: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress}
@@ -32,7 +33,15 @@ function creditShort(credit: number | string | undefined) {
 
 // 마이: 이름 옆에 배지, 크레딧·코인은 붙여서 누르면 내역으로, 메뉴는 성격별로 묶는다.
 export default function MyScreen() {
-  const { profile, revision } = useSession();
+  const { profile, revision, applyShop } = useSession();
+  const memberId = profile?.id;
+  // A fresh login or another device may have changed the icon. Shop failures never block My.
+  useFocusEffect(useCallback(() => {
+    if (!memberId) return;
+    let active = true;
+    gateway.getShop().then((shop) => { if (active) applyShop(shop); }, () => {});
+    return () => { active = false; };
+  }, [memberId, applyShop]));
   const unreadLoader = useCallback(async () => profile && dataSource === 'api' ? (await getNotifications({ unreadOnly: true })).unreadCount : 0, [profile, revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const { resource: unread } = useFocusResource(unreadLoader);
   const unreadCount = unread.status === 'success' ? unread.data : 0;
@@ -44,7 +53,8 @@ export default function MyScreen() {
   return <Page title="마이" back={false} tab demo={false}><RequireSession><View style={twoCol ? styles.cols : styles.stack}>
     <View style={[styles.stack, twoCol && styles.colLeft]}>
     <View style={styles.profile}>
-      <View style={styles.avatar}><Icon name="user" size={26} color={AppColors.text} /></View>
+      <Pressable accessibilityRole="button" accessibilityLabel="프로필 아이콘 변경, 코인 상점 열기" style={styles.avatar}
+        onPress={() => router.navigate('/account/shop')}><ProfileIcon code={profile?.profileIcon} /></Pressable>
       <View style={styles.profileText}>
         <Text accessibilityRole="header" style={styles.name}>{profile?.nickname}</Text>
         {/* 배지는 늘 이름 옆에 둔다. 없으면 흐린 '배지 없음'. 누르면 크레딧과 배지로 간다. */}
@@ -73,9 +83,10 @@ export default function MyScreen() {
       {!!gateway.listBookmarks && <MenuRow icon="bookmark" label="저장한 의견" onPress={() => router.navigate('/account/saved')} />}
       {dataSource === 'api' && <MenuRow icon="plus" label="저장한 초안" onPress={() => router.navigate('/discussions/drafts')} />}
     </Group>
-    <Group title="기록">
+    <Group title="기록과 상점">
       {dataSource === 'api' && <MenuRow icon="bell" label="알림" value={unreadCount ? `${unreadCount}` : undefined} onPress={() => router.navigate('/account/notifications')} />}
       <MenuRow icon="spark" label="크레딧과 배지" onPress={() => router.navigate('/account/credits')} />
+      <MenuRow icon="shop" label="코인 상점" onPress={() => router.navigate('/account/shop')} />
       <MenuRow icon="up" label="코인 사용 내역" onPress={() => router.navigate('/account/coins')} />
     </Group>
     <Group title="설정">

@@ -1,3 +1,4 @@
+import { requestShop } from './shop.ts';
 import { apiOrigin, apiRequest, ApiError } from './api-client.ts';
 import { clearBasicAuth, commitBasicAuth, getAuthRevision, getBasicSession, isTokenSession, makeBasicHeader, newOperationKey, subscribeBasicAuth } from './basic-auth.ts';
 import { DomainError, type AppGateway } from './app-gateway.ts';
@@ -31,6 +32,7 @@ const CREDIT_LABELS: Record<string, string> = {
   REJOIN_RESTORE: '재가입 복구', MODERATION_PENALTY: '신고 처리로 감점', PERSUASION_RECLAIM: '영업 보상 회수',
 };
 const COIN_LABELS: Record<string, string> = {
+  SHOP_PURCHASE: '상점 · 프로필 아이콘 구매',
   PURCHASE: '코인 구매', AD_REWARD: '광고 보상', DEBATE_CREATE: '토론 개설', REWARD: '토론 보상',
   SIGNUP_BONUS: '가입 축하 코인', ADMIN_GRANT: '운영자 지급', REFUND: '환불', WEEKLY_REFILL: '주간 코인 충전',
 };
@@ -482,6 +484,20 @@ export function createHttpGateway(): AppGateway {
         if (!Number.isFinite(amount)) invalidResponse();
         return { id: id(entry.id), label: CREDIT_LABELS[string(entry.reason)] ?? '크레딧 변동', amount, createdAt: timestamp(entry.createdAt) };
       });
+    },
+    async getShop() {
+      return requestShop('/v1/shop');
+    },
+    async purchaseIcon(itemCode, expectedPrice) {
+      const shop = await requestShop('/v1/shop/purchases', 'POST', { itemCode, expectedPrice });
+      if (!shop.items.some((item) => item.code === itemCode && item.owned)) invalidResponse();
+      if (profile) profile = { ...profile, coins: shop.coinBalance };
+      return shop;
+    },
+    async equipIcon(itemCode) {
+      const shop = await requestShop('/v1/shop/equipped', 'PUT', { itemCode });
+      if (shop.equippedCode !== itemCode) invalidResponse();
+      return shop;
     },
     async getWallet() {
       const revision = getAuthRevision();

@@ -1,3 +1,4 @@
+import type { IconCode, Shop, ShopItem } from './shop';
 import type { AppGateway } from './app-gateway';
 import { DomainError } from './app-gateway.ts';
 import type { ChangeStanceInput, CreateDebateInput, CreateOpinionInput, Debate, DebateResults, Membership, Opinion, Profile, SignUpInput, Stance } from '../types/core';
@@ -40,6 +41,14 @@ export function createMockGateway(options: { enabled?: boolean; now?: () => numb
       stance: 'NEUTRAL', content: '평가 방법도 함께 바뀌어야 해요. 과정 중심 평가를 병행하면 어떨까요?',
       parentId: `${debate.id}-op-1`, createdAt: iso(), upvotes: 5, downvotes: 0, myVote: null, replyCount: 0 });
   }
+  const icons: ShopItem[] = [
+    { code: 'bubble', name: '수다쟁이', price: 2, owned: false },
+    { code: 'bulb', name: '반짝이는 생각', price: 3, owned: false },
+    { code: 'stall', name: '우리 동네 가게', price: 6, owned: false },
+  ];
+  let equippedCode: IconCode | null = null;
+  const iconPurchases: { id: string; label: string; amount: number; createdAt: string }[] = [];
+  const shop = (): Shop => ({ coinBalance: profile.coins, equippedCode, items: clone(icons) });
   const registered = new Set<string>();
   const creates = new Map<string, Debate>();
   const posts = new Map<string, Opinion>();
@@ -223,12 +232,38 @@ export function createMockGateway(options: { enabled?: boolean; now?: () => numb
     async getCreditHistory() {
       return [{ id: 'credit-signup', label: '가입 축하', amount: 30, createdAt: new Date().toISOString() }];
     },
+    async getShop() {
+      requireUser();
+      return shop();
+    },
+    async purchaseIcon(itemCode, expectedPrice) {
+      requireUser();
+      const item = icons.find((icon) => icon.code === itemCode);
+      if (!item) throw new DomainError('SHOP_ITEM_NOT_FOUND', '상품을 찾을 수 없어요.');
+      if (item.owned) return shop();
+      if (item.price !== expectedPrice) throw new DomainError('PRICE_CHANGED', '가격이 변경됐어요. 상품을 다시 확인해 주세요.');
+      if (item.price > profile.coins) throw new DomainError('INSUFFICIENT_COINS', '코인이 부족해요.');
+      profile.coins -= item.price;
+      item.owned = true;
+      equippedCode = itemCode;
+      iconPurchases.push({ id: 'shop-' + itemCode, label: '상점 · 프로필 아이콘 구매', amount: -item.price, createdAt: iso() });
+      return shop();
+    },
+    async equipIcon(itemCode) {
+      requireUser();
+      if (itemCode !== null && !icons.some((item) => item.code === itemCode && item.owned)) {
+        throw new DomainError('ITEM_NOT_OWNED', '구매한 아이콘만 적용할 수 있어요.');
+      }
+      equippedCode = itemCode;
+      return shop();
+    },
     async getWallet() {
       requireUser();
       return { balance: profile.coins, transactions: [
         { id: 'demo-grant', label: '화면 체험용 데모 코인', amount: 10, createdAt: debates.find((item) => item.id === 'ai-class')!.createdAt },
         ...[...creates.values()].map((item) => ({ id: item.id, label: `토론 게시 · ${item.title}`, amount: -LIMITS.cost, createdAt: item.createdAt })),
-      ].reverse() };
+        ...iconPurchases.map((entry) => ({ ...entry })),
+      ].reverse().sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
     },
   };
 }

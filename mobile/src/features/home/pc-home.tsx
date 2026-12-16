@@ -9,6 +9,7 @@ import { PressScale } from '@/components/ui/press-scale';
 import { AppColors, AppTypography, StanceColors } from '@/constants/theme';
 import { STANCE_LABEL, timeLeft } from '@/features/core/rules';
 import { TrendChart } from '@/features/debates/trend-card';
+import { HomeAnnouncement } from '@/features/announcements/home-announcement';
 import { useSession } from '@/features/session/session-provider';
 import { useFocusResource } from '@/hooks/use-focus-resource';
 import { dataSource, gateway } from '@/services/gateway';
@@ -46,6 +47,7 @@ export function PcHome({ popular }: { popular: Discussion[] }) {
         </>}</ResourceContent>
       </View>
       <View style={styles.rail}>
+        <HomeAnnouncement rail />
         <MyRail />
         <RecentResultMini />
       </View>

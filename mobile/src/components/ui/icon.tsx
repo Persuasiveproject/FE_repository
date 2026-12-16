@@ -2,11 +2,12 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { AppColors } from '@/constants/theme';
 
 // Figma B안과 같은 선 아이콘(24 그리드, 둥근 끝). 도형을 회전해 만들지 않고 경로를 그대로 쓴다.
-export type IconName = 'home' | 'search' | 'chat' | 'plus' | 'user' | 'bell' | 'back' | 'right' | 'down' | 'up' | 'spark' | 'reply' | 'close' | 'send' | 'check' | 'bookmark' | 'chevronUp' | 'arrowUp' | 'arrowDown' | 'trend' | 'more' | 'gear' | 'phone' | 'kakao';
+export type IconName = 'home' | 'search' | 'chat' | 'plus' | 'user' | 'bell' | 'back' | 'right' | 'down' | 'up' | 'spark' | 'reply' | 'close' | 'send' | 'check' | 'bookmark' | 'chevronUp' | 'arrowUp' | 'arrowDown' | 'trend' | 'more' | 'gear' | 'phone' | 'kakao' | 'shop';
 
 export function Icon({ name, size = 24, color = AppColors.text, strokeWidth = 1.8, filled = false }: { name: IconName; size?: number; color?: string; strokeWidth?: number; filled?: boolean }) {
   const p = { stroke: color, strokeWidth, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: filled ? color : 'none' };
   return <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    {name === 'shop' && <Path {...p} d="M4.5 8h15l1 12a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1zM8.5 10V6a3.5 3.5 0 0 1 7 0v4" />}
     {name === 'home' && <Path {...p} d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z" />}
     {name === 'search' && <><Circle {...p} cx={11} cy={11} r={7} /><Path {...p} d="m20 20-3.6-3.6" /></>}
     {name === 'chat' && <Path {...p} d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 20.5l1-4.4A8.5 8.5 0 1 1 20.5 12z" />}
