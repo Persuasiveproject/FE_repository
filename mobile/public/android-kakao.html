@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>영업중 · 카카오 로그인</title>
+<style>body{margin:16vh auto;padding:24px;max-width:420px;font:16px/1.6 sans-serif;color:#16233c}a{display:block;text-align:center;background:#fee500;color:#221d10;padding:14px;border-radius:14px;font-weight:bold;text-decoration:none}a[hidden]{display:none}</style></head>
+<body><h1>영업중</h1><p id="info">로그인 요청을 확인할 수 없습니다. 앱에서 다시 시작해 주세요.</p>
+<a id="open" hidden>앱으로 돌아가기</a>
+<script>
+const params = new URLSearchParams(location.hash.slice(1));
+history.replaceState(null, '', location.pathname);
+const state = params.get('state');
+const code = params.get('code');
+const error = params.get('error');
+if (/^android[.][a-f0-9-]{36}$/i.test(state) && (code || error)) {
+  const query = new URLSearchParams({ state });
+  if (error) query.set('error', error); else query.set('code', code);
+  const link = document.getElementById('open');
+  link.href = 'intent:///auth/kakao?' + query + '#Intent;scheme=mobile;package=shop.yeongup.app;end';
+  link.hidden = false;
+  document.getElementById('info').textContent = '자동으로 앱이 열리지 않으면 아래 버튼을 눌러 주세요.';
+  location.replace(link.href);
+}
+</script></body></html>
