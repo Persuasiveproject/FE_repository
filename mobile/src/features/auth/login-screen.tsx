@@ -28,7 +28,7 @@ export default function LoginScreen() {
       void mutation.run(() => gateway.signInKakao!('demo', ''), (result) => void finishAuth(result, refresh));
       return;
     }
-    startKakaoLogin();
+    void mutation.run(startKakaoLogin);
   }
   function basicLogin() {
     void mutation.run(async () => {

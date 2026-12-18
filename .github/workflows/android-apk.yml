@@ -52,7 +52,7 @@ jobs:
   ota:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: ${{ vars.EAS_PROJECT_ID != '' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.EAS_PROJECT_ID != '' }}
     defaults:
       run:
         working-directory: mobile
